@@ -1,0 +1,17 @@
+# Virtual environments
+venv/
+.venv/
+
+# Secrets (webhook URL) — never commit
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Run results and personal data
+available.txt
+checked.txt
+errors.txt
+progress.json
+names.txt
