@@ -78,7 +78,7 @@ def show_banner() -> None:
         console.print(Text(BANNER, style="accent"))
     else:
         console.print(Text("USERNAME CHECKER", style="accent"))
-    console.print(Text("Check availability of short Discord usernames", style="muted"))
+    console.print(Text(f"Check availability of short Discord usernames · v{config.VERSION}", style="muted"))
     console.print()
 
 

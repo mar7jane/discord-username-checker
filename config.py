@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+VERSION = "1.0.0-alpha"
+
 BASE_DIR = Path(__file__).resolve().parent
 
 load_dotenv(BASE_DIR / ".env")
@@ -36,7 +38,7 @@ FEED_SIZE = 10
 # Discord endpoint (unofficial, used by the sign-up form; no token needed)
 CHECK_URL = "https://discord.com/api/v9/unique-username/username-attempt-unauthed"
 REQUEST_TIMEOUT = 10  # seconds
-USER_AGENT = "discord-username-checker/1.0 (+python-requests)"
+USER_AGENT = f"discord-username-checker/{VERSION} (+python-requests)"
 
 # Adaptive delay, seconds
 START_DELAY = 1.0

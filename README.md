@@ -1,5 +1,7 @@
 # Discord Username Checker
 
+**Version 1.0.0-alpha.** This is an early release: it works, but expect rough edges.
+
 A console tool that checks which short Discord usernames are still available.
 Describe a pattern such as `**id` or `CVCV`. The tool generates every matching
 name, checks them one at a time, and saves the free ones to a file. It can also
