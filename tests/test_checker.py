@@ -159,6 +159,24 @@ def test_429_retries_same_name_and_slows_down():
     assert len(events) == 1 and "429" in events[0][1]
 
 
+def test_waiting_countdown_fields():
+    # Реальный случай: Discord попросил ждать 1037 с (~17 минут)
+    checker, t, events = make_checker([Reply(Status.RATE_LIMITED, retry_after=1037.19), OK_FREE])
+    seen = []
+    real_sleep = checker.sleep
+
+    def spy_sleep(seconds):
+        # Что видит интерфейс В МОМЕНТ ожидания
+        seen.append((checker.waiting_until, checker.waiting_reason))
+        real_sleep(seconds)
+
+    checker.sleep = spy_sleep
+    checker.check("abc")
+    assert seen[0][0] == 1037.19 and "429" in seen[0][1]   # до конца ожидания — 1037 с
+    assert checker.waiting_until is None                     # после — отсчёт убран
+    assert "мин" in events[0][1]                             # "≈17 мин" в ленте
+
+
 def test_429_resets_speedup_streak():
     # 9 успехов, затем 429 (+ успешный повтор того же ника), затем ещё 8 успехов
     replies = [OK_TAKEN] * 9 + [Reply(Status.RATE_LIMITED, retry_after=1), OK_TAKEN] + [OK_TAKEN] * 9

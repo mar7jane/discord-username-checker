@@ -185,6 +185,11 @@ class Checker:
 
         self.delay = config.START_DELAY
         self.rate_limit_count = 0       # сколько всего было 429 (для статистики)
+        # Если сейчас идёт долгое ожидание (429 или пауза после ошибки) —
+        # когда оно закончится (по self.clock) и почему. Интерфейс по этим
+        # полям показывает обратный отсчёт.
+        self.waiting_until: float | None = None
+        self.waiting_reason = ""
         self._success_streak = 0        # успешных ответов подряд
         self._last_request_at: float | None = None
 
@@ -215,6 +220,17 @@ class Checker:
         if self.on_retry is not None:
             self.on_retry(username, message)
 
+    def _long_sleep(self, seconds: float, reason: str) -> None:
+        """Ждёт и при этом сообщает интерфейсу, сколько ещё осталось."""
+        self.waiting_until = self.clock() + seconds
+        self.waiting_reason = reason
+        try:
+            self.sleep(seconds)
+        finally:
+            # finally — чтобы отсчёт исчез, даже если ожидание прервали Ctrl+C
+            self.waiting_until = None
+            self.waiting_reason = ""
+
     # -- главное --
 
     def check(self, username: str) -> CheckResult:
@@ -233,9 +249,12 @@ class Checker:
                 # столько раз, сколько потребуется.
                 self.rate_limit_count += 1
                 self._slow_down()
-                self._notify(username, f"429: жду {reply.retry_after:.1f} с, "
+                wait_text = f"{reply.retry_after:.1f} с"
+                if reply.retry_after >= 60:
+                    wait_text += f" (≈{reply.retry_after / 60:.0f} мин)"
+                self._notify(username, f"429: жду {wait_text}, "
                                        f"новая пауза {self.delay:.2f} с")
-                self.sleep(reply.retry_after)
+                self._long_sleep(reply.retry_after, "Discord ограничил запросы (429)")
                 continue
 
             if reply.status is Status.ERROR:
@@ -246,7 +265,7 @@ class Checker:
                 backoff = config.ERROR_BACKOFF * errors  # 2, 4, 6, 8 с
                 self._notify(username, f"{reply.detail} — попытка {errors}/"
                                        f"{config.MAX_ATTEMPTS}, жду {backoff:.0f} с")
-                self.sleep(backoff)
+                self._long_sleep(backoff, f"пауза после ошибки ({errors}/{config.MAX_ATTEMPTS})")
                 continue
 
             # AVAILABLE, TAKEN или INVALID — Discord дал внятный ответ.
