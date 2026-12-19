@@ -45,10 +45,6 @@ cd discord-username-checker
 py -3 -m venv .venv
 .venv\Scripts\Activate.ps1        # cmd.exe: .venv\Scripts\activate.bat
 pip install -r requirements.txt
-```
-
-> 💡 If PowerShell says *"running scripts is disabled on this system"*, run
-> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
 
 ### Run
 
@@ -119,11 +115,6 @@ You can also **exclude letters** (for example `qxw`). They are removed from
 2. Copy `.env.example` to `.env` and paste it: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
 3. Test it with `python output.py`.
 
-Found names are sent in batches, and a summary is posted when the check ends.
-
-> ⚠ Never commit `.env`: anyone with the URL can post to your channel.
-> It is already listed in `.gitignore`.
-
 ---
 
 ## 🐢 Rate Limits & Ethics
@@ -144,12 +135,9 @@ POST https://discord.com/api/v9/unique-username/username-attempt-unauthed
 | ❌ | No parallel requests                                                  |
 
 <p align="center"><img src="docs/img/rate-limit.svg" alt="real rate limit" width="760"></p>
-<p align="center"><sub>Values from a <b>real run</b>: Discord asked the tool to wait 14 minutes right after the first request.</sub></p>
 
 **Be realistic about speed.** Discord limits this endpoint strictly: after a
-short burst it can block for **15–30+ minutes**, and the blocks get longer if
-you keep going. In practice you check **a few names per hour**, not thousands.
-The tool is great for small, targeted patterns, not for mass sniping.
+short burst it can block for **15–30+ minutes**. The tool is great for small, targeted patterns, not for mass sniping.
 
 Discord may change or remove the endpoint at any time, and automated use of
 undocumented endpoints may go against Discord's Terms of Service.
