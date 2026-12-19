@@ -113,7 +113,7 @@ def send_summary_safely(webhook: WebhookNotifier, progress: Progress, completed:
             interrupted=not completed,
         )
     except KeyboardInterrupt:
-        ui.show_warning("Отправка итога в вебхук пропущена.")
+        ui.show_warning("Skipped sending the summary to the webhook.")
 
 
 @dataclass
@@ -135,7 +135,7 @@ class Task:
 
 def ask_pattern_task(checked: set[str]) -> Task | None:
     while True:
-        pattern = ui.ask_text("Шаблон (Enter — назад в меню)")
+        pattern = ui.ask_text("Pattern (Enter — back to menu)")
         if not pattern:
             return None
         try:
@@ -146,7 +146,7 @@ def ask_pattern_task(checked: set[str]) -> Task | None:
 
         while True:
             try:
-                excluded = parse_excluded(ui.ask_text("Исключить буквы (Enter — не исключать)"))
+                excluded = parse_excluded(ui.ask_text("Exclude letters (Enter — none)"))
                 sets = parse_pattern(pattern, excluded)
                 break
             except PatternError as error:
@@ -155,11 +155,11 @@ def ask_pattern_task(checked: set[str]) -> Task | None:
         to_check = count_remaining(sets, checked)
         if to_check > config.LARGE_TASK_WARNING:
             ui.show_warning(
-                f"Кандидатов к проверке: {ui.number(to_check)}. "
-                f"Это займёт {estimate_time(to_check)}. Лучше сузить шаблон: "
-                f"заменить * на C или V, добавить фиксированные буквы или исключения."
+                f"Candidates to check: {ui.number(to_check)}. "
+                f"This will take {estimate_time(to_check)}. Consider narrowing the pattern: "
+                f"replace * with C or V, add fixed letters or exclusions."
             )
-            if not ui.confirm("Всё равно продолжить с этим шаблоном?", default=False):
+            if not ui.confirm("Continue with this pattern anyway?", default=False):
                 continue
 
         return Task(pattern, pattern_task_key(pattern, excluded),
@@ -171,8 +171,8 @@ def load_names_task() -> Task | None:
         names, rejected = load_names(config.NAMES_FILE)
     except NamesFileError as error:
         ui.show_error(str(error))
-        ui.show_info(f"Создайте {config.NAMES_FILE.name} рядом с main.py: по одному нику "
-                     f"на строку, только буквы a–z, длина 2–32. Строки с # — комментарии.")
+        ui.show_info(f"Create {config.NAMES_FILE.name} next to main.py: one username "
+                     f"per line, letters a–z only, length 2–32. Lines starting with # are comments.")
         return None
     if rejected:
         ui.show_rejected(rejected)
@@ -186,8 +186,8 @@ def estimate_time(to_check: int) -> str:
     slowest = to_check * (config.START_DELAY + config.REQUEST_LATENCY_ESTIMATE)
     if to_check == 0:
         return "—"
-    return (f"от {format_duration(fastest)} до {format_duration(slowest)} "
-            f"+ ожидания по лимитам Discord")
+    return (f"{format_duration(fastest)} to {format_duration(slowest)} "
+            f"+ Discord rate-limit waits")
 
 
 def count_to_check(task: Task, sequence: Iterable[str], progress: Progress,
@@ -202,31 +202,31 @@ def count_to_check(task: Task, sequence: Iterable[str], progress: Progress,
 def webhook_status() -> tuple[str | None, str]:
     url = config.WEBHOOK_URL
     if url is None:
-        return None, "выключен (нет URL в .env)"
+        return None, "off (no URL in .env)"
     if not is_valid_webhook_url(url):
-        ui.show_warning("DISCORD_WEBHOOK_URL в .env не похож на URL вебхука Discord — "
-                        "вебхук отключён.")
-        return None, "выключен (неверный URL в .env)"
-    return url, "включён"
+        ui.show_warning("DISCORD_WEBHOOK_URL in .env does not look like a Discord webhook URL — "
+                        "webhook disabled.")
+        return None, "off (invalid URL in .env)"
+    return url, "on"
 
 
 def choose_progress(task: Task) -> Progress | None:
     saved = load_progress()
     if saved is not None and saved.task_key == task.key:
         ui.show_saved_progress(saved)
-        if ui.confirm("Продолжить с места остановки?", default=True):
+        if ui.confirm("Resume where you left off?", default=True):
             return saved
     elif saved is not None:
-        ui.show_warning(f"Есть незавершённая проверка «{saved.source}» "
-                        f"({saved.position}/{saved.total}). Если начать новую, её прогресс "
-                        f"будет заменён. Найденные ники останутся в available.txt.")
+        ui.show_warning(f"There is an unfinished check '{saved.source}' "
+                        f"({saved.position}/{saved.total}). Starting a new one will replace its "
+                        f"progress. Found usernames stay in available.txt.")
 
     seed = None
     if task.total <= config.SHUFFLE_LIMIT:
-        if ui.confirm("Перемешать кандидатов (проверять в случайном порядке)?", default=False):
+        if ui.confirm("Shuffle candidates (check in random order)?", default=False):
             seed = random.randrange(2**32)
     else:
-        ui.show_info("Перемешивание недоступно: слишком много кандидатов для памяти.")
+        ui.show_info("Shuffling unavailable: too many candidates to fit in memory.")
 
     return Progress(task_key=task.key, source=task.source, excluded=task.excluded,
                     seed=seed, total=task.total)
@@ -238,7 +238,7 @@ def prepare_and_run(task: Task, checked: set[str]) -> None:
     to_check = count_to_check(task, sequence, progress, checked)
 
     if to_check == 0:
-        ui.show_info("Все кандидаты уже проверены раньше (checked.txt) — проверять нечего.")
+        ui.show_info("All candidates were already checked (checked.txt) — nothing to do.")
         if progress.position:
             clear_progress()
         return
@@ -247,34 +247,34 @@ def prepare_and_run(task: Task, checked: set[str]) -> None:
 
     if task.sets is not None:
         sample = examples(task.sets)
-        source_text = f"шаблон {task.source}"
+        source_text = f"pattern {task.source}"
     else:
         sample = [n for n in task.names if n not in checked][:10]
-        source_text = f"{task.source} ({len(task.names)} ников"
+        source_text = f"{task.source} ({len(task.names)} usernames"
         if task.rejected_count:
-            source_text += f", отброшено строк: {task.rejected_count}"
+            source_text += f", lines skipped: {task.rejected_count}"
         source_text += ")"
 
     # Candidates after `position` that are already in checked.txt.
     skipped = max(0, task.total - progress.position - to_check)
 
     rows = [
-        ("Источник", source_text, "accent"),
-        ("Исключённые буквы", task.excluded or "—", "value"),
-        ("Всего вариантов", ui.number(task.total), "value"),
+        ("Source", source_text, "accent"),
+        ("Excluded letters", task.excluded or "—", "value"),
+        ("Total candidates", ui.number(task.total), "value"),
     ]
     if progress.position:
-        rows.append(("Пройдено в прошлый раз", ui.number(progress.position), "value"))
+        rows.append(("Done last time", ui.number(progress.position), "value"))
     rows += [
-        ("Уже проверены раньше", f"{ui.number(skipped)} (пропустим)", "value"),
-        ("К проверке", ui.number(to_check), "ok"),
-        ("Порядок", "перемешанный" if progress.seed is not None else "по алфавиту", "value"),
-        ("Вебхук", webhook_text, "value"),
-        ("Оценка времени", estimate_time(to_check), "value"),
+        ("Already checked", f"{ui.number(skipped)} (skipped)", "value"),
+        ("To check", ui.number(to_check), "ok"),
+        ("Order", "shuffled" if progress.seed is not None else "alphabetical", "value"),
+        ("Webhook", webhook_text, "value"),
+        ("Time estimate", estimate_time(to_check), "value"),
     ]
     ui.show_confirmation(rows, sample)
 
-    if not ui.confirm("Начать проверку?", default=True):
+    if not ui.confirm("Start checking?", default=True):
         return
 
     checker = Checker()
@@ -293,7 +293,7 @@ def prepare_and_run(task: Task, checked: set[str]) -> None:
 
     webhook.on_error = ui.show_warning
     if webhook.enabled:
-        with ui.console.status("Отправляю итог в вебхук…"):
+        with ui.console.status("Sending summary to webhook…"):
             send_summary_safely(webhook, progress, completed)
     ui.show_summary(progress, completed)
 
@@ -323,7 +323,7 @@ def main() -> None:
         if task is not None:
             prepare_and_run(task, checked)
 
-    ui.show_info("Пока!")
+    ui.show_info("Bye!")
 
 
 if __name__ == "__main__":
@@ -331,4 +331,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         ui.console.print()
-        ui.show_info("Выход.")
+        ui.show_info("Exiting.")

@@ -47,10 +47,10 @@ THEME = Theme({
 BOX = box.ROUNDED
 
 ICONS = {
-    Status.AVAILABLE: ("✓", "ok", "свободен"),
-    Status.TAKEN: ("✗", "taken", "занят"),
-    Status.INVALID: ("⊘", "invalid", "недопустим"),
-    Status.ERROR: ("⚠", "warn", "ошибка"),
+    Status.AVAILABLE: ("✓", "ok", "available"),
+    Status.TAKEN: ("✗", "taken", "taken"),
+    Status.INVALID: ("⊘", "invalid", "invalid"),
+    Status.ERROR: ("⚠", "warn", "error"),
 }
 WARN_ICON = "⚠"
 
@@ -78,7 +78,7 @@ def show_banner() -> None:
         console.print(Text(BANNER, style="accent"))
     else:
         console.print(Text("USERNAME CHECKER", style="accent"))
-    console.print(Text("Проверка свободных коротких ников Discord", style="muted"))
+    console.print(Text("Check availability of short Discord usernames", style="muted"))
     console.print()
 
 
@@ -98,13 +98,13 @@ def ask_menu() -> str:
     table = Table(box=None, show_header=False, padding=(0, 2))
     table.add_column(style="accent", justify="right")
     table.add_column()
-    table.add_row("1", "Проверить ники по шаблону")
-    table.add_row("2", "Проверить свой список (names.txt)")
-    table.add_row("3", "Справка по шаблонам")
-    table.add_row("0", "Выход")
-    console.print(Panel(table, title="Меню", title_align="left",
+    table.add_row("1", "Check usernames by pattern")
+    table.add_row("2", "Check your own list (names.txt)")
+    table.add_row("3", "Pattern help")
+    table.add_row("0", "Exit")
+    console.print(Panel(table, title="Menu", title_align="left",
                         border_style="border", box=BOX, expand=False))
-    return Prompt.ask("[accent]Выберите пункт[/]", choices=["1", "2", "3", "0"],
+    return Prompt.ask("[accent]Choose an option[/]", choices=["1", "2", "3", "0"],
                       show_choices=False, console=console)
 
 
@@ -119,70 +119,70 @@ def confirm(question: str, default: bool) -> bool:
 
 def show_pattern_help() -> None:
     table = Table(box=BOX, border_style="border", header_style="accent")
-    table.add_column("Символ", justify="center")
-    table.add_column("Значение")
-    table.add_column("Вариантов", justify="right")
-    table.add_row("*", "любая буква a–z", "26")
-    table.add_row("C", "любая согласная (заглавная C)", "21")
-    table.add_row("V", "любая гласная: a e i o u (заглавная V)", "5")
-    table.add_row("a…z", "именно эта буква (строчная)", "1")
+    table.add_column("Symbol", justify="center")
+    table.add_column("Meaning")
+    table.add_column("Options", justify="right")
+    table.add_row("*", "any letter a–z", "26")
+    table.add_row("C", "any consonant (uppercase C)", "21")
+    table.add_row("V", "any vowel: a e i o u (uppercase V)", "5")
+    table.add_row("a…z", "exactly this letter (lowercase)", "1")
 
     examples = Table(box=None, show_header=False, padding=(0, 2))
     examples.add_column(style="accent")
     examples.add_column()
-    examples.add_row("**id", "abid, zoid, … — 676 вариантов")
-    examples.add_row("CVCV", "miro, kola, … — 11 025 вариантов")
-    examples.add_row("p**z", "paaz … pzzz — 676 вариантов")
+    examples.add_row("**id", "abid, zoid, … — 676 options")
+    examples.add_row("CVCV", "miro, kola, … — 11,025 options")
+    examples.add_row("p**z", "paaz … pzzz — 676 options")
 
     console.print(Panel(
-        Group(table, Text(""), Text("Примеры:", style="label"), examples,
-              Text(""), Text(f"Длина ника — от 2 до 32 символов. Исключённые буквы "
-                             f"убираются из *, C и V, но не из фиксированных букв.",
+        Group(table, Text(""), Text("Examples:", style="label"), examples,
+              Text(""), Text(f"Username length is 2 to 32 characters. Excluded letters "
+                             f"are removed from *, C and V, but not from fixed letters.",
                              style="muted")),
-        title="Язык шаблонов", title_align="left", border_style="border", box=BOX,
+        title="Pattern language", title_align="left", border_style="border", box=BOX,
         expand=False,
     ))
 
 
 def show_rejected(rejected: list[tuple[int, str, str]], limit: int = 10) -> None:
     table = Table(box=BOX, border_style="warn", header_style="warn",
-                  title=f"Пропущено строк: {len(rejected)}", title_style="warn")
-    table.add_column("Строка", justify="right")
-    table.add_column("Ник")
-    table.add_column("Причина")
+                  title=f"Skipped lines: {len(rejected)}", title_style="warn")
+    table.add_column("Line", justify="right")
+    table.add_column("Username")
+    table.add_column("Reason")
     for line_no, name, reason in rejected[:limit]:
         table.add_row(str(line_no), Text(name), reason)
     if len(rejected) > limit:
-        table.add_row("…", f"и ещё {len(rejected) - limit}", "")
+        table.add_row("…", f"and {len(rejected) - limit} more", "")
     console.print(table)
 
 
 def show_saved_progress(saved: Progress) -> None:
     console.print(Panel(
         Text.assemble(
-            ("Пройдено ", "label"), (f"{saved.position}/{saved.total}", "value"),
-            ("   свободно ", "label"), (str(saved.available), "ok"),
-            ("   сохранено ", "label"), (saved.updated_at.replace("T", " "), "value"),
+            ("Done ", "label"), (f"{saved.position}/{saved.total}", "value"),
+            ("   available ", "label"), (str(saved.available), "ok"),
+            ("   saved ", "label"), (saved.updated_at.replace("T", " "), "value"),
         ),
-        title="Найдена незавершённая проверка этого шаблона", title_align="left",
+        title="Unfinished check of this pattern found", title_align="left",
         border_style="warn", box=BOX, expand=False,
     ))
 
 
 def number(n: int) -> str:
-    """12345 -> '12 345'"""
-    return f"{n:,}".replace(",", " ")
+    """12345 -> '12,345'"""
+    return f"{n:,}"
 
 
 def show_confirmation(rows: list[tuple[str, str, str]], examples: list[str]) -> None:
     """rows are (label, value, theme style name), so main.py doesn't depend on rich."""
     table = Table(box=BOX, border_style="border", show_header=False,
-                  title="Параметры проверки", title_style="accent")
+                  title="Check settings", title_style="accent")
     table.add_column(style="label")
     table.add_column()
     for label, value, style in rows:
         table.add_row(label, Text(value, style=style))
-    table.add_row("Примеры", Text("  ".join(examples), style="found") if examples else "—")
+    table.add_row("Examples", Text("  ".join(examples), style="found") if examples else "—")
     console.print(table)
 
 
@@ -251,17 +251,17 @@ class Dashboard:
                                   (f"  {percent:5.1f}%", "accent")))
 
         counters = Text.assemble(
-            ("✓ свободно ", "ok"), (str(p.available), "value"), "   ",
-            ("✗ занято ", "taken"), (str(p.taken), "value"), "   ",
-            ("⊘ недопустимо ", "invalid"), (str(p.invalid), "value"), "   ",
-            ("⚠ ошибки ", "warn"), (str(p.errors), "value"),
+            ("✓ available ", "ok"), (str(p.available), "value"), "   ",
+            ("✗ taken ", "taken"), (str(p.taken), "value"), "   ",
+            ("⊘ invalid ", "invalid"), (str(p.invalid), "value"), "   ",
+            ("⚠ errors ", "warn"), (str(p.errors), "value"),
         )
 
         timing = Text.assemble(
-            ("Пауза ", "label"), (f"{self.checker.delay:.2f} с", "value"), "   ",
-            ("Скорость ", "label"), (f"{speed:.2f}/с", "value"), "   ",
-            ("Прошло ", "label"), (format_duration(self.elapsed_before + session_time), "value"),
-            "   ", ("Осталось ≈ ", "label"), (remaining, "value"),
+            ("Delay ", "label"), (f"{self.checker.delay:.2f} s", "value"), "   ",
+            ("Speed ", "label"), (f"{speed:.2f}/s", "value"), "   ",
+            ("Elapsed ", "label"), (format_duration(self.elapsed_before + session_time), "value"),
+            "   ", ("Remaining ≈ ", "label"), (remaining, "value"),
         )
         if self.checker.rate_limit_count:
             timing.append(f"   429: {self.checker.rate_limit_count}", style="warn")
@@ -272,32 +272,32 @@ class Dashboard:
             left = max(0.0, waiting_until - self.checker.clock())
             waiting = Text.assemble(
                 ("⏸ ", "warn"), (self.checker.waiting_reason, "warn"),
-                ("  — продолжу через ", "label"), (format_duration(left), "value"),
+                ("  — resuming in ", "label"), (format_duration(left), "value"),
             )
 
         found = list(p.found)
         shown = found[-40:]
-        found_text = Text("  ".join(shown), style="found") if shown else Text("пока нет", style="muted")
+        found_text = Text("  ".join(shown), style="found") if shown else Text("none yet", style="muted")
         if len(found) > len(shown):
-            found_text = Text.assemble((f"…ещё {len(found) - len(shown)}  ", "muted"), found_text)
+            found_text = Text.assemble((f"…{len(found) - len(shown)} more  ", "muted"), found_text)
 
         with self._lock:
             feed_lines = list(self._feed)
-        feed = Group(*feed_lines) if feed_lines else Text("ждём первый ответ…", style="muted")
+        feed = Group(*feed_lines) if feed_lines else Text("waiting for the first response…", style="muted")
 
-        subtitle = "Ctrl+C — остановить с сохранением прогресса"
+        subtitle = "Ctrl+C — stop and save progress"
         if self.webhook_enabled:
-            subtitle += "  ·  вебхук включён"
+            subtitle += "  ·  webhook on"
 
         return Panel(
             Group(
                 bar, counters, timing, waiting,
-                Panel(found_text, title=f"Найдено ({len(found)})", title_align="left",
+                Panel(found_text, title=f"Found ({len(found)})", title_align="left",
                       border_style="ok", box=BOX),
-                Panel(feed, title="Последние проверки", title_align="left",
+                Panel(feed, title="Recent checks", title_align="left",
                       border_style="muted", box=BOX),
             ),
-            title=Text(f" Проверка: {p.source} ", style="accent"),
+            title=Text(f" Checking: {p.source} ", style="accent"),
             subtitle=Text(subtitle, style="muted"),
             border_style="border", box=BOX,
         )
@@ -309,36 +309,36 @@ def live(dashboard: Dashboard) -> Live:
 
 def show_summary(progress: Progress, completed: bool, max_names: int = 300) -> None:
     console.print()
-    status = Text("Проверка завершена", style="ok") if completed else \
-        Text("Проверка остановлена — прогресс сохранён", style="warn")
+    status = Text("Check finished", style="ok") if completed else \
+        Text("Check stopped — progress saved", style="warn")
 
     stats = Table(box=BOX, border_style="border", show_header=False, title=status,
                   min_width=46)
     stats.add_column(style="label")
     stats.add_column(style="value", justify="right")
-    stats.add_row("Источник", Text(progress.source))
-    stats.add_row("Проверено", str(progress.checked))
-    stats.add_row(Text("Свободно", style="ok"), str(progress.available))
-    stats.add_row(Text("Занято", style="taken"), str(progress.taken))
-    stats.add_row(Text("Недопустимо", style="invalid"), str(progress.invalid))
-    stats.add_row(Text("Ошибки", style="warn"), str(progress.errors))
-    stats.add_row("Время", format_duration(progress.elapsed))
+    stats.add_row("Source", Text(progress.source))
+    stats.add_row("Checked", str(progress.checked))
+    stats.add_row(Text("Available", style="ok"), str(progress.available))
+    stats.add_row(Text("Taken", style="taken"), str(progress.taken))
+    stats.add_row(Text("Invalid", style="invalid"), str(progress.invalid))
+    stats.add_row(Text("Errors", style="warn"), str(progress.errors))
+    stats.add_row("Time", format_duration(progress.elapsed))
     console.print(stats)
 
     if progress.found:
         names = [Text(name, style="found") for name in progress.found[:max_names]]
-        title = f"Свободные ники ({len(progress.found)})"
+        title = f"Available usernames ({len(progress.found)})"
         if len(progress.found) > max_names:
-            title += f" — показаны первые {max_names}, все в available.txt"
+            title += f" — showing first {max_names}, all in available.txt"
         console.print(Panel(Columns(names, padding=(0, 3)), title=title, title_align="left",
                             border_style="ok", box=BOX))
     else:
-        show_info("Свободных ников не найдено.")
+        show_info("No available usernames found.")
 
-    files = f"Результаты: {config.AVAILABLE_FILE.name}"
+    files = f"Results: {config.AVAILABLE_FILE.name}"
     if progress.errors:
-        files += f", ошибки — {config.ERRORS_FILE.name}"
+        files += f", errors — {config.ERRORS_FILE.name}"
     if not completed:
-        files += ". Запустите тот же шаблон снова, чтобы продолжить."
+        files += ". Run the same pattern again to resume."
     show_info(files)
     console.print()

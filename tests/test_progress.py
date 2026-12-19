@@ -37,7 +37,7 @@ class FakeChecker:
         if name == self.stop_at:
             raise KeyboardInterrupt
         if name == self.crash_at:
-            raise RuntimeError("неожиданная ошибка")
+            raise RuntimeError("unexpected error")
         self.asked.append(name)
         status = Status.AVAILABLE if name in self.free else Status.TAKEN
         return CheckResult(name, status)
@@ -80,7 +80,7 @@ def test_save_load_roundtrip():
 def test_broken_progress_is_ignored():
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "progress.json"
-        for content in ("{не json", '{"version": 99, "task_key": "x", "source": "x"}',
+        for content in ("{not json", '{"version": 99, "task_key": "x", "source": "x"}',
                         '{"version": 1}', '{"version": 1, "task_key": "x", "source": "x", "position": -5}'):
             path.write_text(content, encoding="utf-8")
             assert load_progress(path) is None, content
@@ -126,7 +126,7 @@ def test_unexpected_error_still_saves_progress():
         except RuntimeError:
             pass
         else:
-            raise AssertionError("ошибка должна была пройти дальше, а не потеряться")
+            raise AssertionError("the error should propagate, not be swallowed")
         assert load_progress(env.progress_path).position == 1
 
 
@@ -152,4 +152,4 @@ if __name__ == "__main__":
     for test in tests:
         test()
         print(f"  OK  {test.__name__}")
-    print(f"Все тесты пройдены ({len(tests)}).")
+    print(f"All tests passed ({len(tests)}).")

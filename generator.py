@@ -36,7 +36,7 @@ def parse_excluded(text: str) -> set[str]:
             continue
         if ch not in LETTERS:
             raise PatternError(
-                f"«{ch}» — не латинская буква. Исключать можно только буквы a–z."
+                f"'{ch}' is not a Latin letter. Only letters a–z can be excluded."
             )
         letters.add(ch)
     return letters
@@ -48,11 +48,11 @@ def parse_pattern(pattern: str, excluded: Iterable[str] = ()) -> list[str]:
     pattern = pattern.strip()
 
     if not pattern:
-        raise PatternError("Шаблон пустой.")
+        raise PatternError("The pattern is empty.")
     if not MIN_LENGTH <= len(pattern) <= MAX_LENGTH:
         raise PatternError(
-            f"Длина шаблона {len(pattern)}, а Discord разрешает ники "
-            f"от {MIN_LENGTH} до {MAX_LENGTH} символов."
+            f"The pattern is {len(pattern)} characters long, but Discord allows usernames "
+            f"of {MIN_LENGTH} to {MAX_LENGTH} characters."
         )
 
     sets = []
@@ -61,20 +61,20 @@ def parse_pattern(pattern: str, excluded: Iterable[str] = ()) -> list[str]:
             options = "".join(c for c in WILDCARDS[ch] if c not in excluded)
             if not options:
                 raise PatternError(
-                    f"Позиция {position} («{ch}»): после исключения букв "
-                    f"не осталось ни одного варианта."
+                    f"Position {position} ('{ch}'): no letters left "
+                    f"after exclusions."
                 )
         elif ch in LETTERS:
             options = ch
         elif ch.isascii() and ch.isupper():
             raise PatternError(
-                f"Заглавная «{ch}» на позиции {position}: заглавными бывают только "
-                f"C (согласная) и V (гласная). Фиксированные буквы пишите строчными."
+                f"Uppercase '{ch}' at position {position}: only "
+                f"C (consonant) and V (vowel) are uppercase. Write fixed letters in lowercase."
             )
         else:
             raise PatternError(
-                f"Недопустимый символ «{ch}» на позиции {position}. "
-                f"Разрешены: * C V и строчные буквы a–z."
+                f"Invalid character '{ch}' at position {position}. "
+                f"Allowed: * C V and lowercase letters a–z."
             )
         sets.append(options)
 
@@ -124,10 +124,10 @@ def examples(sets: list[str], n: int = 10, seed: int | None = None) -> list[str]
 def validate_name(name: str) -> str | None:
     """Return an error message, or None if the name is valid."""
     if not MIN_LENGTH <= len(name) <= MAX_LENGTH:
-        return f"длина {len(name)}, нужно {MIN_LENGTH}–{MAX_LENGTH}"
+        return f"length {len(name)}, must be {MIN_LENGTH}–{MAX_LENGTH}"
     bad = sorted({ch for ch in name if ch not in LETTERS})
     if bad:
-        return "недопустимые символы: " + " ".join(bad)
+        return "invalid characters: " + " ".join(bad)
     return None
 
 
@@ -135,7 +135,7 @@ def load_names(path: str | Path) -> tuple[list[str], list[tuple[int, str, str]]]
     """Return (valid names, rejected as (line number, name, reason))."""
     path = Path(path)
     if not path.is_file():
-        raise NamesFileError(f"Файл {path} не найден.")
+        raise NamesFileError(f"File {path} not found.")
 
     # utf-8-sig strips the BOM that Notepad may add.
     lines = path.read_text(encoding="utf-8-sig").splitlines()
@@ -156,8 +156,8 @@ def load_names(path: str | Path) -> tuple[list[str], list[tuple[int, str, str]]]
             valid.append(name)
 
     if not valid and not rejected:
-        raise NamesFileError(f"Файл {path} пустой.")
+        raise NamesFileError(f"File {path} is empty.")
     if not valid:
-        raise NamesFileError(f"В файле {path} нет ни одного валидного ника.")
+        raise NamesFileError(f"File {path} has no valid usernames.")
 
     return valid, rejected

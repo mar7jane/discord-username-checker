@@ -26,7 +26,7 @@ def expect_error(error_class, func, *args):
         func(*args)
     except error_class:
         return
-    raise AssertionError(f"{func.__name__}{args} должна была выбросить {error_class.__name__}")
+    raise AssertionError(f"{func.__name__}{args} should have raised {error_class.__name__}")
 
 
 def test_cv():
@@ -113,7 +113,7 @@ def test_load_names():
         path = Path(tmp) / "names.txt"
         # BOM, comment, blank line, duplicate, uppercase, invalid names
         path.write_text(
-            "﻿Abc\n# комментарий\n\nabc\nxyz\na\nab_c\n  qq  \n",
+            "﻿Abc\n# comment\n\nabc\nxyz\na\nab_c\n  qq  \n",
             encoding="utf-8",
         )
         valid, rejected = load_names(path)
@@ -121,7 +121,7 @@ def test_load_names():
         assert [r[1] for r in rejected] == ["a", "ab_c"]
         assert rejected[0][0] == 6
 
-        path.write_text("\n  \n# только комментарий\n", encoding="utf-8")
+        path.write_text("\n  \n# comment only\n", encoding="utf-8")
         expect_error(NamesFileError, load_names, path)
 
         path.write_text("a\n1234\n", encoding="utf-8")
@@ -136,4 +136,4 @@ if __name__ == "__main__":
         test()
         # Plain "OK": a redirected Windows console (cp1251) can't print ✓.
         print(f"  OK  {test.__name__}")
-    print(f"Все тесты пройдены ({len(tests)}).")
+    print(f"All tests passed ({len(tests)}).")

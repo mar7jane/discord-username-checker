@@ -60,9 +60,9 @@ def test_load_checked_edge_cases():
 
 
 def test_helpers():
-    assert format_duration(7) == "7 с"
-    assert format_duration(125) == "2 мин 05 с"
-    assert format_duration(3725) == "1 ч 02 мин"
+    assert format_duration(7) == "7 s"
+    assert format_duration(125) == "2 min 05 s"
+    assert format_duration(3725) == "1 h 02 min"
 
     assert is_valid_webhook_url(FAKE_URL)
     assert is_valid_webhook_url("https://discordapp.com/api/webhooks/1/x")
@@ -148,7 +148,7 @@ def test_batching_every_5_seconds():
     notifier.maybe_flush()
     assert len(session.posts) == 1
     embed = session.posts[0]["embeds"][0]
-    assert embed["title"] == "Найдены свободные ники"
+    assert embed["title"] == "Available usernames found"
     assert embed["description"] == "`abc`\n`bcd`"
     assert embed["color"] == config.WEBHOOK_COLOR_FOUND
     assert session.posts[0]["allowed_mentions"] == {"parse": []}
@@ -205,9 +205,9 @@ def test_summary_flushes_then_sends_stats():
                                  elapsed_seconds=125, source="**id", interrupted=True)
     assert len(session.posts) == 2
     summary = session.posts[1]["embeds"][0]
-    assert summary["title"] == "Проверка прервана"
+    assert summary["title"] == "Check interrupted"
     fields = {f["name"]: f["value"] for f in summary["fields"]}
-    assert fields == {"Проверено": "100", "Свободно": "1", "Ошибки": "2", "Время": "2 мин 05 с"}
+    assert fields == {"Checked": "100", "Available": "1", "Errors": "2", "Time": "2 min 05 s"}
     assert "**id" in summary["description"]
 
 
@@ -216,4 +216,4 @@ if __name__ == "__main__":
     for test in tests:
         test()
         print(f"  OK  {test.__name__}")
-    print(f"Все тесты пройдены ({len(tests)}).")
+    print(f"All tests passed ({len(tests)}).")

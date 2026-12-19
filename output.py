@@ -82,10 +82,10 @@ def format_duration(seconds: float) -> str:
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     if hours:
-        return f"{hours} ч {minutes:02d} мин"
+        return f"{hours} h {minutes:02d} min"
     if minutes:
-        return f"{minutes} мин {secs:02d} с"
-    return f"{secs} с"
+        return f"{minutes} min {secs:02d} s"
+    return f"{secs} s"
 
 
 def chunk_names(names: list[str], limit: int = EMBED_DESCRIPTION_LIMIT) -> list[list[str]]:
@@ -157,7 +157,7 @@ class WebhookNotifier:
                 response = self.session.post(self.url, json=payload,
                                              timeout=config.WEBHOOK_TIMEOUT)
             except requests.RequestException as error:
-                self._report(f"webhook: сетевая ошибка {type(error).__name__}")
+                self._report(f"webhook: network error {type(error).__name__}")
                 self.sleep(2.0 * attempt)
                 continue
 
@@ -167,16 +167,16 @@ class WebhookNotifier:
             if response.status_code == 429:
                 wait = self._retry_after(response)
                 if wait > config.WEBHOOK_MAX_WAIT:
-                    self._report(f"webhook: лимит, просят ждать {wait:.0f} с — отправлю позже")
+                    self._report(f"webhook: rate limited for {wait:.0f} s — will send later")
                     return False
-                self._report(f"webhook: 429, жду {wait:.1f} с")
+                self._report(f"webhook: 429, waiting {wait:.1f} s")
                 self.sleep(wait)
                 continue
 
             if response.status_code in (401, 403, 404):
                 # Deleted webhook or wrong URL: retrying is pointless.
-                self._report(f"webhook: HTTP {response.status_code} — вебхук удалён "
-                             f"или URL неверный. Отправка отключена.")
+                self._report(f"webhook: HTTP {response.status_code} — webhook deleted "
+                             f"or URL is wrong. Sending disabled.")
                 self.url = None
                 return False
 
@@ -215,14 +215,14 @@ class WebhookNotifier:
         chunks = chunk_names(self.pending)
         sent = 0
         for index, names in enumerate(chunks, start=1):
-            title = "Найдены свободные ники"
+            title = "Available usernames found"
             if len(chunks) > 1:
                 title += f" ({index}/{len(chunks)})"
             embed = {
                 "title": title,
                 "description": "\n".join(f"`{name}`" for name in names),
                 "color": config.WEBHOOK_COLOR_FOUND,
-                "footer": {"text": f"В этой пачке: {len(names)}"},
+                "footer": {"text": f"In this batch: {len(names)}"},
                 "timestamp": _now_iso(),
             }
             if not self._post({"embeds": [embed]}):
@@ -247,32 +247,32 @@ class WebhookNotifier:
         self.flush()
 
         embed = {
-            "title": "Проверка прервана" if interrupted else "Проверка завершена",
+            "title": "Check interrupted" if interrupted else "Check finished",
             "color": config.WEBHOOK_COLOR_SUMMARY,
             "fields": [
-                {"name": "Проверено", "value": str(checked), "inline": True},
-                {"name": "Свободно", "value": str(available), "inline": True},
-                {"name": "Ошибки", "value": str(errors), "inline": True},
-                {"name": "Время", "value": format_duration(elapsed_seconds), "inline": True},
+                {"name": "Checked", "value": str(checked), "inline": True},
+                {"name": "Available", "value": str(available), "inline": True},
+                {"name": "Errors", "value": str(errors), "inline": True},
+                {"name": "Time", "value": format_duration(elapsed_seconds), "inline": True},
             ],
             "timestamp": _now_iso(),
         }
         if source:
-            embed["description"] = f"Источник: `{source}`"
+            embed["description"] = f"Source: `{source}`"
         return self._post({"embeds": [embed]})
 
 
 # Manual webhook test: python output.py
 if __name__ == "__main__":
     if not config.WEBHOOK_URL:
-        print("DISCORD_WEBHOOK_URL в .env не задан.")
+        print("DISCORD_WEBHOOK_URL is not set in .env.")
     elif not is_valid_webhook_url(config.WEBHOOK_URL):
-        print("DISCORD_WEBHOOK_URL не похож на URL вебхука Discord.")
+        print("DISCORD_WEBHOOK_URL does not look like a Discord webhook URL.")
     else:
         notifier = WebhookNotifier(on_error=print)
         for test_name in ("test", "demo", "abcd"):
             notifier.add(test_name)
         ok = notifier.flush() and notifier.send_summary(
-            checked=3, available=3, errors=0, elapsed_seconds=4, source="тестовое сообщение"
+            checked=3, available=3, errors=0, elapsed_seconds=4, source="test message"
         )
-        print("Отправлено успешно." if ok else "Не удалось отправить.")
+        print("Sent successfully." if ok else "Failed to send.")

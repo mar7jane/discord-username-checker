@@ -76,7 +76,7 @@ def test_parse_429():
 def test_parse_errors():
     # A captcha must be an error, not an invalid name.
     r = parse_response(400, JSON, '{"captcha_key": ["captcha-required"], "captcha_sitekey": "x"}')
-    assert r.status is Status.ERROR and "капч" in r.detail
+    assert r.status is Status.ERROR and "captcha" in r.detail
     assert parse_response(400, {}, "<html>bad</html>").status is Status.ERROR
     assert parse_response(500, {}, "Internal Server Error").status is Status.ERROR
     assert parse_response(200, {}, "<html>Cloudflare</html>").status is Status.ERROR
@@ -157,7 +157,7 @@ def test_waiting_countdown_fields():
     checker.check("abc")
     assert seen[0][0] == 1037.19 and "429" in seen[0][1]
     assert checker.waiting_until is None
-    assert "мин" in events[0][1]
+    assert "min" in events[0][1]
 
 
 def test_429_resets_speedup_streak():
@@ -202,4 +202,4 @@ if __name__ == "__main__":
     for test in tests:
         test()
         print(f"  OK  {test.__name__}")
-    print(f"Все тесты пройдены ({len(tests)}).")
+    print(f"All tests passed ({len(tests)}).")

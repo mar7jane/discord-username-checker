@@ -66,7 +66,7 @@ def _invalid_reason(data: dict) -> str:
     try:
         return data["errors"]["username"]["_errors"][0]["message"]
     except (KeyError, IndexError, TypeError):
-        return str(data.get("message", "недопустимый ник"))
+        return str(data.get("message", "invalid username"))
 
 
 def parse_response(status_code: int, headers: Mapping[str, str], text: str) -> Reply:
@@ -78,7 +78,7 @@ def parse_response(status_code: int, headers: Mapping[str, str], text: str) -> R
     if status_code == 200:
         if isinstance(data, dict) and isinstance(data.get("taken"), bool):
             return Reply(Status.TAKEN if data["taken"] else Status.AVAILABLE)
-        return Reply(Status.ERROR, f"200, но неожиданный ответ: {_short(text)}")
+        return Reply(Status.ERROR, f"200 but unexpected response: {_short(text)}")
 
     if status_code == 429:
         return Reply(Status.RATE_LIMITED, "429 Too Many Requests",
@@ -87,7 +87,7 @@ def parse_response(status_code: int, headers: Mapping[str, str], text: str) -> R
     if status_code == 400 and isinstance(data, dict):
         # A captcha is also a 400; treat it as a retryable error, not an invalid name.
         if "captcha_key" in data:
-            return Reply(Status.ERROR, "Discord запросил капчу")
+            return Reply(Status.ERROR, "Discord asked for a captcha")
         return Reply(Status.INVALID, _invalid_reason(data))
 
     return Reply(Status.ERROR, f"HTTP {status_code}: {_short(text)}")
@@ -108,7 +108,7 @@ def query_discord(session: requests.Session, username: str) -> Reply:
             timeout=config.REQUEST_TIMEOUT,
         )
     except requests.RequestException as error:
-        return Reply(Status.ERROR, f"сетевая ошибка: {type(error).__name__}")
+        return Reply(Status.ERROR, f"network error: {type(error).__name__}")
     return parse_response(response.status_code, response.headers, response.text)
 
 
@@ -187,12 +187,12 @@ class Checker:
                 # 429 does not count as an attempt: wait and retry the same name.
                 self.rate_limit_count += 1
                 self._slow_down()
-                wait_text = f"{reply.retry_after:.1f} с"
+                wait_text = f"{reply.retry_after:.1f} s"
                 if reply.retry_after >= 60:
-                    wait_text += f" (≈{reply.retry_after / 60:.0f} мин)"
-                self._notify(username, f"429: жду {wait_text}, "
-                                       f"новая пауза {self.delay:.2f} с")
-                self._long_sleep(reply.retry_after, "Discord ограничил запросы (429)")
+                    wait_text += f" (≈{reply.retry_after / 60:.0f} min)"
+                self._notify(username, f"429: waiting {wait_text}, "
+                                       f"new delay {self.delay:.2f} s")
+                self._long_sleep(reply.retry_after, "Discord rate limit (429)")
                 continue
 
             if reply.status is Status.ERROR:
@@ -201,9 +201,9 @@ class Checker:
                 if errors >= config.MAX_ATTEMPTS:
                     return CheckResult(username, Status.ERROR, reply.detail, attempts)
                 backoff = config.ERROR_BACKOFF * errors
-                self._notify(username, f"{reply.detail} — попытка {errors}/"
-                                       f"{config.MAX_ATTEMPTS}, жду {backoff:.0f} с")
-                self._long_sleep(backoff, f"пауза после ошибки ({errors}/{config.MAX_ATTEMPTS})")
+                self._notify(username, f"{reply.detail} — attempt {errors}/"
+                                       f"{config.MAX_ATTEMPTS}, waiting {backoff:.0f} s")
+                self._long_sleep(backoff, f"pause after error ({errors}/{config.MAX_ATTEMPTS})")
                 continue
 
             self._speed_up_if_earned()
