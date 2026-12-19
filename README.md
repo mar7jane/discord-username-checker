@@ -34,7 +34,6 @@ It can also post them to your Discord channel through a webhook.
 - **Windows** with **Python 3.10 or newer** ([python.org](https://www.python.org/downloads/))
 - **Git** (or download the repository as a ZIP)
 
-> ⚠ When installing Python, tick **"Add Python to PATH"**.
 
 ### Setup
 
