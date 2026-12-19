@@ -1,179 +1,178 @@
-# Discord Username Checker
+# 🔎 Discord Username Checker
 
-**Version 1.0.0-alpha.** This is an early release: it works, but expect rough edges.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.0--alpha-5865F2?style=for-the-badge" alt="version 1.0.0-alpha">
+  <img src="https://img.shields.io/badge/python-3.10%2B-57F287?style=for-the-badge" alt="python 3.10+">
+  <img src="https://img.shields.io/badge/license-MIT-FEE75C?style=for-the-badge" alt="license MIT">
+  <img src="https://img.shields.io/badge/ui-rich-EB459E?style=for-the-badge" alt="ui rich">
+</p>
 
-A console tool that checks which short Discord usernames are still available.
+<p align="center">
+  <b>Pattern-based checker for short Discord usernames. Honest. Resumable. Beautiful.</b>
+</p>
+
+---
+
+## ✨ What is this?
+
+A console tool that finds short Discord usernames that are still free.
 Describe a pattern such as `**id` or `CVCV`. The tool generates every matching
-name, checks them one at a time, and saves the free ones to a file. It can also
-post them to a Discord channel through a webhook.
+name, checks them **one at a time**, and saves the free ones to `available.txt`.
+It can also post them to your Discord channel through a webhook.
 
-<!--
-  SCREENSHOT: save a screenshot of the live dashboard as docs/screenshot.png
-  and uncomment the line below.
-![Live dashboard](docs/screenshot.png)
--->
-*Screenshot coming soon.*
+> 🎓 This is an **educational project** in **alpha**. It works, but expect rough
+> edges, and read [Rate Limits & Ethics](#-rate-limits--ethics) before you start.
 
-## Features
+<p align="center"><img src="docs/img/menu.png" alt="main menu" width="560"></p>
 
-- **Pattern language** for short names. The tool counts the candidates before it
-  starts and generates them lazily, so large patterns don't fill up memory.
-- **Custom lists**: check your own names from `names.txt`.
-- **Adaptive speed.** The tool speeds up while Discord allows it and backs off
-  when it gets HTTP 429.
-- **Results are written right away.** Each free name is flushed to disk as soon
-  as it is found. Names checked before are skipped, even names from other
-  patterns.
-- **Resume after Ctrl+C.** Progress is saved after every name. Run the same
-  pattern again and choose to continue.
-- **Optional webhook**: found names are sent in batches as embeds, and a summary
-  is posted at the end.
-- **Live dashboard** built with [rich]: progress bar, counters, current delay,
-  ETA, found names and a feed of recent checks.
+---
 
-## Installation (Windows)
+## 🚀 Quick Start
 
-You need **Python 3.10 or newer** (developed on 3.14) from
-[python.org](https://www.python.org/downloads/).
+### Prerequisites
+
+- **Windows** with **Python 3.10 or newer** ([python.org](https://www.python.org/downloads/))
+- **Git** (or download the repository as a ZIP)
+
+> ⚠ When installing Python, tick **"Add Python to PATH"**.
+
+### Setup
 
 ```powershell
-git clone https://github.com/<your-username>/discord-username-checker.git
+git clone https://github.com/mar7jane/discord-username-checker.git
 cd discord-username-checker
 
-# Create and activate a virtual environment
 py -3 -m venv .venv
-.venv\Scripts\Activate.ps1
-
-# Install dependencies
+.venv\Scripts\Activate.ps1        # cmd.exe: .venv\Scripts\activate.bat
 pip install -r requirements.txt
 ```
 
-> If PowerShell says *"running scripts is disabled on this system"*, run this
-> once and try again:
-> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
->
-> In `cmd.exe`, use `.venv\Scripts\activate.bat` instead.
+> 💡 If PowerShell says *"running scripts is disabled on this system"*, run
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
 
-## Usage
+### Run
 
 ```powershell
 python main.py
 ```
 
-Choose **1** to check a pattern, **2** to check `names.txt`, or **3** to see
-help on patterns. Before the check starts, the tool shows a confirmation table
-with the number of candidates, how many were already checked, 10 sample names
-and a time estimate.
+| Key | Action |
+|:---:|--------|
+| `1` | Check usernames by pattern |
+| `2` | Check your own list from `names.txt` (one name per line, `#` for comments) |
+| `3` | Pattern help |
+| `0` | Exit |
 
-Press **Ctrl+C** at any time to stop. Progress is saved, the webhook gets a
-summary, and the final table is printed.
+Press **Ctrl+C** at any time: progress is saved, and running the same pattern
+again lets you resume where you stopped.
 
-### Pattern syntax
+---
 
-Usernames contain only lowercase latin letters `a–z` and are 2–32 characters
-long.
+## 🔤 Pattern Syntax
 
-| Symbol | Meaning                          | Options |
-|:------:|----------------------------------|--------:|
-| `*`    | any letter                       | 26      |
-| `C`    | any consonant (uppercase C)      | 21      |
-| `V`    | any vowel: a e i o u (uppercase V) | 5     |
-| `a`–`z`| exactly that letter (lowercase)  | 1       |
+Usernames contain only lowercase letters `a–z` and are 2–32 characters long.
 
-| Pattern | Examples           | Candidates |
-|---------|--------------------|-----------:|
-| `*id`   | aid, bid, … zid    | 26         |
-| `**id`  | abid, zoid, …      | 676        |
-| `CVCV`  | miro, kola, …      | 11 025     |
-| `p**z`  | paaz … pzzz        | 676        |
-| `CVC`   | bab, mir, zuz, …   | 2 205      |
+| Symbol  | Meaning                             | Options |
+|:-------:|-------------------------------------|--------:|
+| `*`     | any letter                          | 26      |
+| `C`     | any consonant                       | 21      |
+| `V`     | any vowel: `a e i o u`              | 5       |
+| `a`–`z` | exactly that letter                 | 1       |
 
-You can also exclude letters, for example `qxw`. They are removed from `*`, `C`
-and `V`, but never from letters you typed explicitly.
+| Pattern | Examples          | Candidates |
+|---------|-------------------|-----------:|
+| `*id`   | aid, bid, … zid   | 26         |
+| `**id`  | abid, zoid, …     | 676        |
+| `CVC`   | bab, mir, zuz, …  | 2,205      |
+| `CVCV`  | miro, kola, …     | 11,025     |
+| `p**z`  | paaz … pzzz       | 676        |
 
-### Your own list
+You can also **exclude letters** (for example `qxw`). They are removed from
+`*`, `C` and `V`, but never from letters you typed yourself.
 
-Create `names.txt` next to `main.py`, one name per line. Empty lines and lines
-starting with `#` are ignored. Invalid names are reported with their line
-numbers and skipped.
+---
 
-## Output files
+## 🖥 Live Dashboard
 
-All files are created next to `main.py`. Git ignores them.
+<p align="center"><img src="docs/img/settings.svg" alt="check settings" width="760"></p>
+<p align="center"><img src="docs/img/dashboard.svg" alt="live dashboard" width="760"></p>
+<p align="center"><img src="docs/img/summary.svg" alt="final summary" width="760"></p>
 
-| File            | Contents                                                       |
-|-----------------|----------------------------------------------------------------|
-| `available.txt` | Free usernames, one per line                                   |
-| `checked.txt`   | Every name that got a definite answer: `name<TAB>result`       |
-| `errors.txt`    | Names that could not be checked after 5 attempts, with a reason |
-| `progress.json` | Where to resume the current pattern; deleted when it finishes  |
+<p align="center"><sub><b>Sample data</b> for illustration. Everything on the tool's side is instant: candidates are counted and generated on the fly, already-checked names are skipped, and results hit the disk the moment they arrive. The only bottleneck is Discord's rate limit.</sub></p>
 
-## Webhook (optional)
+- Results are written to disk **immediately**, so nothing is lost on a crash.
+- Names checked before are **skipped**, even if they came from another pattern.
+- When Discord asks the tool to wait, the dashboard shows a countdown.
 
-1. In Discord, open *Channel settings → Integrations → Webhooks → New Webhook*
-   and copy its URL.
-2. Copy `.env.example` to `.env` and paste the URL:
-   ```
-   DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
-   ```
-3. Test it: `python output.py` sends a sample message.
+| File            | Contents                                            |
+|-----------------|-----------------------------------------------------|
+| `available.txt` | free usernames                                      |
+| `checked.txt`   | every name with a definite answer                   |
+| `errors.txt`    | names that failed after 5 attempts                  |
+| `progress.json` | where to resume; deleted when the check finishes   |
 
-`.env` is listed in `.gitignore`. Never commit your webhook URL: anyone who has
-it can post to your channel.
+---
 
-## About the endpoint and rate limits
+## 🔔 Webhook (optional)
 
-This tool uses an **unofficial, undocumented Discord endpoint**, the one the
-sign-up form calls to check whether a username is taken:
+1. In Discord: *Channel settings → Integrations → Webhooks → New Webhook*, copy the URL.
+2. Copy `.env.example` to `.env` and paste it: `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`
+3. Test it with `python output.py`.
+
+Found names are sent in batches, and a summary is posted when the check ends.
+
+> ⚠ Never commit `.env`: anyone with the URL can post to your channel.
+> It is already listed in `.gitignore`.
+
+---
+
+## 🐢 Rate Limits & Ethics
+
+The tool uses an **unofficial, undocumented** endpoint, the same one Discord's
+sign-up form calls:
 
 ```
 POST https://discord.com/api/v9/unique-username/username-attempt-unauthed
-{"username": "<name>"}
 ```
 
-- No account token is used, so this is **not a selfbot**.
-- The tool **deliberately runs without proxies, IP rotation or parallel
-  requests**. It sends one request at a time and always waits as long as Discord
-  asks (`retry_after` on HTTP 429).
-- Discord rate-limits this endpoint strictly. After a burst of requests it can
-  ask you to wait **15 minutes or more**. The dashboard shows a countdown, and
-  you can press Ctrl+C and resume later. Large patterns can take many hours.
-- Discord may change or remove the endpoint at any time. All endpoint-specific
-  code lives in `query_discord()` and `parse_response()` in `checker.py`.
-- Automated use of undocumented endpoints may go against Discord's Terms of
-  Service. Use the tool responsibly and at your own risk.
+|    | What the tool does                                                    |
+|:--:|-----------------------------------------------------------------------|
+| ✅ | No account token: **not a selfbot**                                   |
+| ✅ | **One request at a time**, adaptive delay                             |
+| ✅ | Always waits as long as Discord asks (`retry_after` on HTTP 429)      |
+| ❌ | No proxies, no IP rotation, no VPN tricks                             |
+| ❌ | No parallel requests                                                  |
 
-## Configuration
+<p align="center"><img src="docs/img/rate-limit.svg" alt="real rate limit" width="760"></p>
+<p align="center"><sub>Values from a <b>real run</b>: Discord asked the tool to wait 14 minutes right after the first request.</sub></p>
 
-All delays, limits and file names live in [`config.py`](config.py). All colors
-and icons live in the `THEME` block at the top of [`ui.py`](ui.py).
+**Be realistic about speed.** Discord limits this endpoint strictly: after a
+short burst it can block for **15–30+ minutes**, and the blocks get longer if
+you keep going. In practice you check **a few names per hour**, not thousands.
+The tool is great for small, targeted patterns, not for mass sniping.
 
-## Project structure
+Discord may change or remove the endpoint at any time, and automated use of
+undocumented endpoints may go against Discord's Terms of Service.
+**Use it responsibly and at your own risk.** All endpoint-specific code lives in
+`query_discord()` and `parse_response()` in `checker.py`.
+
+---
+
+## 📁 Project Structure
 
 ```
-main.py        entry point: menu, flow and the main check loop
+main.py        entry point: menu, flow, main check loop
 generator.py   pattern → letter sets → candidates; names.txt loading
 checker.py     one Discord request, 429/error handling, adaptive delay
 output.py      result files and the webhook
 progress.py    progress.json save/load
-ui.py          everything visual (rich): banner, menu, tables, live dashboard
-config.py      settings and .env loading
-tests/         plain-assert tests (no network)
+ui.py          everything visual (rich): banner, menu, tables, dashboard
+config.py      all settings and .env loading
+tests/         plain-assert tests, no network:  python tests/test_checker.py
 ```
 
-## Running the tests
+---
 
-The tests don't make any network requests:
+## 📄 License
 
-```powershell
-python tests/test_generator.py
-python tests/test_checker.py
-python tests/test_output.py
-python tests/test_progress.py
-```
-
-## License
-
-[MIT](LICENSE)
-
-[rich]: https://github.com/Textualize/rich
+[MIT](LICENSE) © 2026 mar7jane
