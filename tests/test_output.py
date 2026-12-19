@@ -1,9 +1,6 @@
 """
-Тесты для output.py: файлы результатов (во временной папке) и webhook
-(с поддельной сессией — настоящие сообщения в Discord не отправляются).
-
-Запуск из корня проекта:
-    python tests/test_output.py
+Tests for output.py. Files go to a temp dir; the webhook uses a fake session.
+Run from the project root: python tests/test_output.py
 """
 
 import sys
@@ -28,8 +25,6 @@ from output import (  # noqa: E402
 FAKE_URL = "https://discord.com/api/webhooks/123/abc-DEF_1"
 
 
-# --- Файлы --------------------------------------------------------------------
-
 def test_result_files():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -37,7 +32,7 @@ def test_result_files():
 
         with ResultFiles(*paths) as files:
             files.record(CheckResult("abc", Status.AVAILABLE))
-            # flush: строка уже на диске, хотя файл ещё открыт
+            # Already on disk while the file is still open (flush).
             assert paths[0].read_text(encoding="utf-8") == "abc\n"
             files.record(CheckResult("bcd", Status.TAKEN))
             files.record(CheckResult("disc", Status.INVALID, "bad"))
@@ -47,11 +42,10 @@ def test_result_files():
         assert paths[1].read_text(encoding="utf-8") == "xyz\tHTTP 500\n"
         assert paths[2].read_text(encoding="utf-8") == "abc\tavailable\nbcd\ttaken\ndisc\tinvalid\n"
 
-        # Ник с ошибкой не считается проверенным — его попробуем снова
         checked = load_checked(paths[2])
         assert checked == {"abc": "available", "bcd": "taken", "disc": "invalid"}
 
-        # Режим "a": второй запуск дописывает, а не стирает
+        # Append mode: a second run adds lines instead of overwriting.
         with ResultFiles(*paths) as files:
             files.record(CheckResult("new", Status.AVAILABLE))
         assert paths[0].read_text(encoding="utf-8") == "abc\nnew\n"
@@ -61,12 +55,9 @@ def test_load_checked_edge_cases():
     assert load_checked(Path("no_such_checked.txt")) == {}
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "checked.txt"
-        # пустые строки и оборванная последняя строка без результата
         path.write_text("abc\ttaken\n\n  \nqwe\n", encoding="utf-8")
         assert load_checked(path) == {"abc": "taken", "qwe": "unknown"}
 
-
-# --- Вспомогательные функции --------------------------------------------------
 
 def test_helpers():
     assert format_duration(7) == "7 с"
@@ -76,19 +67,17 @@ def test_helpers():
     assert is_valid_webhook_url(FAKE_URL)
     assert is_valid_webhook_url("https://discordapp.com/api/webhooks/1/x")
     assert is_valid_webhook_url("https://canary.discord.com/api/v10/webhooks/1/x")
-    assert not is_valid_webhook_url("http://discord.com/api/webhooks/1/x")   # не https
+    assert not is_valid_webhook_url("http://discord.com/api/webhooks/1/x")
     assert not is_valid_webhook_url("https://evil.com/api/webhooks/1/x")
     assert not is_valid_webhook_url("")
 
-    names = [f"n{i:03d}" for i in range(2000)]    # 2000 ников по 4 буквы
+    names = [f"n{i:03d}" for i in range(2000)]
     chunks = chunk_names(names)
-    assert sum(len(c) for c in chunks) == 2000    # ничего не потеряли
+    assert sum(len(c) for c in chunks) == 2000
     assert len(chunks) > 1
     for chunk in chunks:
-        assert len("\n".join(f"`{n}`" for n in chunk)) <= 4096   # лимит Discord
+        assert len("\n".join(f"`{n}`" for n in chunk)) <= 4096
 
-
-# --- Webhook ------------------------------------------------------------------
 
 class FakeResponse:
     def __init__(self, status_code, json_body=None, headers=None):
@@ -104,7 +93,7 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Отвечает по очереди из списка; пустой список — всегда 204 (успех)."""
+    """Replies from the list in order; an empty list means 204."""
 
     def __init__(self, responses=()):
         self.responses = list(responses)
@@ -154,10 +143,10 @@ def test_batching_every_5_seconds():
     t.now = 3.0
     notifier.add("bcd")
     notifier.maybe_flush()
-    assert session.posts == []                    # 3 с — ещё рано
+    assert session.posts == []
     t.now = 5.0
     notifier.maybe_flush()
-    assert len(session.posts) == 1                # одна пачка из двух ников
+    assert len(session.posts) == 1
     embed = session.posts[0]["embeds"][0]
     assert embed["title"] == "Найдены свободные ники"
     assert embed["description"] == "`abc`\n`bcd`"
@@ -192,9 +181,9 @@ def test_webhook_failure_keeps_names_for_later():
     notifier, session, _, errors = make_notifier(fails)
     notifier.add("abc")
     assert notifier.flush() is False
-    assert notifier.pending == ["abc"]            # не потеряли
+    assert notifier.pending == ["abc"]
     assert len(errors) == config.WEBHOOK_MAX_RETRIES
-    assert notifier.flush() is True               # сеть вернулась — ушло
+    assert notifier.flush() is True
     assert notifier.pending == []
 
 
@@ -206,7 +195,7 @@ def test_deleted_webhook_disables_itself():
     assert "404" in errors[0]
     notifier.add("bcd")
     notifier.flush()
-    assert len(session.posts) == 1                # больше не пытается
+    assert len(session.posts) == 1
 
 
 def test_summary_flushes_then_sends_stats():
@@ -214,7 +203,7 @@ def test_summary_flushes_then_sends_stats():
     notifier.add("abc")
     assert notifier.send_summary(checked=100, available=1, errors=2,
                                  elapsed_seconds=125, source="**id", interrupted=True)
-    assert len(session.posts) == 2                # сначала пачка, потом итог
+    assert len(session.posts) == 2
     summary = session.posts[1]["embeds"][0]
     assert summary["title"] == "Проверка прервана"
     fields = {f["name"]: f["value"] for f in summary["fields"]}

@@ -1,19 +1,8 @@
 """
-ui.py — весь визуал программы на библиотеке rich.
+Everything visual, built with rich. No checking logic lives here.
 
-Здесь только ОТОБРАЖЕНИЕ и ввод. Логики проверки тут нет: main.py решает,
-что делать, а ui.py — как это выглядит.
-
-Хотите другую тему — меняйте блок "ТЕМА" ниже: все цвета и значки
-программы берутся только оттуда.
-
-Пара слов о rich:
-  - console.print("[ok]текст[/]") — печать с цветом по имени стиля из темы;
-  - Text("...", style="ok") — то же, но без разметки. Используем его для
-    всего, что ввёл пользователь: если в шаблоне окажется "[" — разметка
-    rich не сломается;
-  - Panel, Table — рамки и таблицы;
-  - Live — область экрана, которая перерисовывается на месте.
+User-provided text is always wrapped in Text(...) rather than markup, so a
+"[" in a name or message can't break rich's markup parser.
 """
 
 import threading
@@ -36,31 +25,27 @@ from checker import Checker, CheckResult, Status
 from output import format_duration
 from progress import Progress
 
-# =============================================================================
-# ТЕМА — все цвета и значки в одном месте
-# =============================================================================
+# Theme: every color and icon in the app comes from here.
 
 THEME = Theme({
-    "accent": "bold cyan",       # заголовки, баннер, акценты
-    "border": "cyan",            # рамки панелей
-    "label": "grey70",           # подписи ("Пауза", "Прошло")
-    "value": "bold white",       # значения рядом с подписями
-    "muted": "grey50",           # второстепенный текст
-    "ok": "bold green",          # свободен
-    "taken": "red",              # занят
-    "invalid": "magenta",        # недопустимый ник
-    "warn": "yellow",            # 429, ошибки, предупреждения
-    "error": "bold red",         # ошибки ввода
-    "found": "bold green",       # найденные ники в списках
-    # Стили, которые rich использует для прогресс-бара:
+    "accent": "bold cyan",
+    "border": "cyan",
+    "label": "grey70",
+    "value": "bold white",
+    "muted": "grey50",
+    "ok": "bold green",
+    "taken": "red",
+    "invalid": "magenta",
+    "warn": "yellow",
+    "error": "bold red",
+    "found": "bold green",
     "bar.back": "grey23",
     "bar.complete": "cyan",
     "bar.finished": "green",
 })
 
-BOX = box.ROUNDED  # форма рамок: ROUNDED, SQUARE, HEAVY, DOUBLE...
+BOX = box.ROUNDED
 
-# Значок, стиль и подпись для каждого результата проверки.
 ICONS = {
     Status.AVAILABLE: ("✓", "ok", "свободен"),
     Status.TAKEN: ("✗", "taken", "занят"),
@@ -85,20 +70,13 @@ BANNER = """\
 
 BANNER_WIDTH = 70
 
-# Одна консоль на всю программу. highlight=False — не раскрашивать
-# числа и слова автоматически, только там, где мы сами попросили.
 console = Console(theme=THEME, highlight=False)
 
-
-# =============================================================================
-# Сообщения
-# =============================================================================
 
 def show_banner() -> None:
     if console.width >= BANNER_WIDTH:
         console.print(Text(BANNER, style="accent"))
     else:
-        # Узкое окно — большой баннер "поплывёт", печатаем просто название.
         console.print(Text("USERNAME CHECKER", style="accent"))
     console.print(Text("Проверка свободных коротких ников Discord", style="muted"))
     console.print()
@@ -115,10 +93,6 @@ def show_warning(message: str) -> None:
 def show_info(message: str) -> None:
     console.print(Text(message, style="muted"))
 
-
-# =============================================================================
-# Ввод
-# =============================================================================
 
 def ask_menu() -> str:
     table = Table(box=None, show_header=False, padding=(0, 2))
@@ -171,7 +145,6 @@ def show_pattern_help() -> None:
 
 
 def show_rejected(rejected: list[tuple[int, str, str]], limit: int = 10) -> None:
-    """Показывает строки names.txt, которые не прошли проверку."""
     table = Table(box=BOX, border_style="warn", header_style="warn",
                   title=f"Пропущено строк: {len(rejected)}", title_style="warn")
     table.add_column("Строка", justify="right")
@@ -196,21 +169,13 @@ def show_saved_progress(saved: Progress) -> None:
     ))
 
 
-# =============================================================================
-# Таблица подтверждения
-# =============================================================================
-
 def number(n: int) -> str:
-    """12345 -> '12 345' (пробел между тысячами читается легче)."""
+    """12345 -> '12 345'"""
     return f"{n:,}".replace(",", " ")
 
 
 def show_confirmation(rows: list[tuple[str, str, str]], examples: list[str]) -> None:
-    """
-    rows — тройки (подпись, значение, стиль). Стиль — имя из ТЕМЫ
-    ("value", "accent", "ok"...), так main.py не зависит от rich.
-    examples — примеры ников.
-    """
+    """rows are (label, value, theme style name), so main.py doesn't depend on rich."""
     table = Table(box=BOX, border_style="border", show_header=False,
                   title="Параметры проверки", title_style="accent")
     table.add_column(style="label")
@@ -221,36 +186,27 @@ def show_confirmation(rows: list[tuple[str, str, str]], examples: list[str]) -> 
     console.print(table)
 
 
-# =============================================================================
-# Живая панель
-# =============================================================================
-
 class Dashboard:
     """
-    Живая панель во время проверки.
+    Live panel shown during a check.
 
-    rich.Live сам перерисовывает её 4 раза в секунду в ОТДЕЛЬНОМ потоке,
-    вызывая метод __rich__. А главный поток в это время добавляет новые
-    строки в ленту. Чтобы они не мешали друг другу (нельзя читать список,
-    пока в него пишут), доступ к ленте защищён замком (Lock): кто первый
-    взял замок — тот работает, второй ждёт долю миллисекунды.
+    rich.Live calls __rich__ from its own refresh thread while the main thread
+    appends to the feed, so the feed is guarded by a lock.
     """
 
     def __init__(self, progress: Progress, checker: Checker, to_check: int,
                  webhook_enabled: bool):
         self.progress = progress
         self.checker = checker
-        self.to_check = to_check               # сколько ников надо проверить в этом запуске
+        self.to_check = to_check
         self.webhook_enabled = webhook_enabled
 
         self.started = time.monotonic()
-        self.checked_before = progress.checked  # проверено в прошлых запусках
+        self.checked_before = progress.checked
         self.elapsed_before = progress.elapsed
 
         self._lock = threading.Lock()
-        self._feed: deque[Text] = deque(maxlen=config.FEED_SIZE)  # хранит последние N
-
-    # -- события от main.py / checker / webhook --
+        self._feed: deque[Text] = deque(maxlen=config.FEED_SIZE)
 
     def add_result(self, result: CheckResult) -> None:
         icon, style, label = ICONS[result.status]
@@ -272,16 +228,14 @@ class Dashboard:
         with self._lock:
             self._feed.append(line)
 
-    # -- отрисовка --
-
     def __rich__(self) -> Panel:
         p = self.progress
         now = time.monotonic()
         session_time = now - self.started
-        done_now = p.checked - self.checked_before        # проверено в ЭТОМ запуске
+        done_now = p.checked - self.checked_before
         total_now = max(self.to_check, done_now)
 
-        # Скорость и оставшееся время — по реальным замерам этого запуска.
+        # Speed and ETA come from this session's real measurements.
         speed = done_now / session_time if session_time > 0 else 0.0
         if speed > 0:
             remaining = format_duration((total_now - done_now) / speed)
@@ -289,7 +243,6 @@ class Dashboard:
             remaining = "—"
         percent = 100 * done_now / total_now if total_now else 100.0
 
-        # Строка 1: прогресс-бар
         bar = Table.grid(expand=True, padding=(0, 1))
         bar.add_column(ratio=1)
         bar.add_column(justify="right")
@@ -297,7 +250,6 @@ class Dashboard:
                     Text.assemble((f"{done_now}/{total_now}", "value"),
                                   (f"  {percent:5.1f}%", "accent")))
 
-        # Строка 2: счётчики
         counters = Text.assemble(
             ("✓ свободно ", "ok"), (str(p.available), "value"), "   ",
             ("✗ занято ", "taken"), (str(p.taken), "value"), "   ",
@@ -305,7 +257,6 @@ class Dashboard:
             ("⚠ ошибки ", "warn"), (str(p.errors), "value"),
         )
 
-        # Строка 3: скорость и время
         timing = Text.assemble(
             ("Пауза ", "label"), (f"{self.checker.delay:.2f} с", "value"), "   ",
             ("Скорость ", "label"), (f"{speed:.2f}/с", "value"), "   ",
@@ -315,9 +266,8 @@ class Dashboard:
         if self.checker.rate_limit_count:
             timing.append(f"   429: {self.checker.rate_limit_count}", style="warn")
 
-        # Строка 4 (только во время долгого ожидания): обратный отсчёт
         waiting = Text("")
-        waiting_until = self.checker.waiting_until  # читаем один раз: поток может сбросить
+        waiting_until = self.checker.waiting_until  # read once: the main thread may reset it
         if waiting_until is not None:
             left = max(0.0, waiting_until - self.checker.clock())
             waiting = Text.assemble(
@@ -325,7 +275,6 @@ class Dashboard:
                 ("  — продолжу через ", "label"), (format_duration(left), "value"),
             )
 
-        # Найденные ники: показываем последние, чтобы панель не росла бесконечно
         found = list(p.found)
         shown = found[-40:]
         found_text = Text("  ".join(shown), style="found") if shown else Text("пока нет", style="muted")
@@ -355,13 +304,8 @@ class Dashboard:
 
 
 def live(dashboard: Dashboard) -> Live:
-    """Live-область для панели. Использовать через with."""
     return Live(dashboard, console=console, refresh_per_second=4)
 
-
-# =============================================================================
-# Итог
-# =============================================================================
 
 def show_summary(progress: Progress, completed: bool, max_names: int = 300) -> None:
     console.print()

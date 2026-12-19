@@ -1,12 +1,7 @@
 """
-Тесты для progress.py и главного цикла main.run_check:
-сохранение/загрузка, Ctrl+C посреди проверки и продолжение с того же места.
-
-Ctrl+C имитируем так: поддельный checker на нужном нике выбрасывает
-KeyboardInterrupt — ровно то же, что делает Python при нажатии Ctrl+C.
-
-Запуск из корня проекта:
-    python tests/test_progress.py
+Tests for progress.py and main.run_check: save/load, Ctrl+C mid-run and resume.
+Ctrl+C is simulated by a fake checker raising KeyboardInterrupt.
+Run from the project root: python tests/test_progress.py
 """
 
 import sys
@@ -29,7 +24,7 @@ from progress import (  # noqa: E402
 
 
 class FakeChecker:
-    """Отвечает "занят" на всё, кроме ников из free; на stop_at — Ctrl+C."""
+    """Everything is taken except `free`; raises Ctrl+C at `stop_at`."""
 
     def __init__(self, free=(), stop_at=None, crash_at=None):
         self.free = set(free)
@@ -49,7 +44,7 @@ class FakeChecker:
 
 
 class Env:
-    """Временная папка с файлами результатов — настоящие файлы не трогаем."""
+    """Result files in a temp dir, so real files are never touched."""
 
     def __init__(self, tmp):
         tmp = Path(tmp)
@@ -66,12 +61,12 @@ class Env:
 def test_save_load_roundtrip():
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "progress.json"
-        assert load_progress(path) is None                 # файла нет
+        assert load_progress(path) is None
 
         p = Progress("pattern:**id|exclude:qx", "**id", "qx", seed=42, position=10, total=676)
         p.add_result(CheckResult("abid", Status.AVAILABLE))
         save_progress(p, path)
-        assert not (Path(tmp) / "progress.json.tmp").exists()   # временный файл убран
+        assert not (Path(tmp) / "progress.json.tmp").exists()
 
         loaded = load_progress(path)
         assert loaded.position == 10 and loaded.seed == 42 and loaded.found == ["abid"]
@@ -79,7 +74,7 @@ def test_save_load_roundtrip():
 
         clear_progress(path)
         assert not path.exists()
-        clear_progress(path)                               # повторно — без ошибки
+        clear_progress(path)
 
 
 def test_broken_progress_is_ignored():
@@ -101,25 +96,24 @@ def test_ctrl_c_and_resume():
     names = ["aa", "bb", "cc", "dd", "ee"]
     with tempfile.TemporaryDirectory() as tmp:
         env = Env(tmp)
-        # "bb" проверен когда-то раньше (например, другим шаблоном)
         env.paths[2].write_text("bb\ttaken\n", encoding="utf-8")
 
-        # Первый запуск: Ctrl+C во время проверки "dd"
+        # First run: Ctrl+C while checking "dd".
         progress = Progress("k", "test", total=5)
         checker = FakeChecker(free={"cc"}, stop_at="dd")
         assert env.run(progress, names, checker) is False
-        assert checker.asked == ["aa", "cc"]               # bb пропущен без запроса
+        assert checker.asked == ["aa", "cc"]                # "bb" skipped without a request
         saved = load_progress(env.progress_path)
-        assert saved.position == 3                          # aa, bb, cc пройдены; dd — нет
+        assert saved.position == 3
         assert saved.checked == 2 and saved.found == ["cc"]
         assert env.paths[0].read_text(encoding="utf-8") == "cc\n"
 
-        # Второй запуск: продолжаем с сохранённого места
+        # Second run resumes at "dd".
         checker = FakeChecker(free={"ee"})
         assert env.run(saved, names, checker) is True
-        assert checker.asked == ["dd", "ee"]                # dd проверен заново, ничего не потеряно
+        assert checker.asked == ["dd", "ee"]
         assert saved.checked == 4 and saved.found == ["cc", "ee"]
-        assert not env.progress_path.exists()               # всё готово — прогресс удалён
+        assert not env.progress_path.exists()
         assert env.paths[0].read_text(encoding="utf-8") == "cc\nee\n"
 
 
@@ -148,7 +142,6 @@ def test_shuffled_resume_keeps_order():
         saved = load_progress(env.progress_path)
         assert saved.position == 20
 
-        # При продолжении тот же seed даёт тот же порядок — продолжаем ровно с stop_name
         checker = FakeChecker()
         env.run(saved, candidate_sequence(names, saved.seed), checker)
         assert checker.asked == first_order[20:]

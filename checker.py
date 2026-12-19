@@ -1,22 +1,4 @@
-"""
-checker.py — проверка доступности одного ника в Discord.
-
-Код разделён на три уровня, от простого к сложному:
-
-    1. parse_response()  — "чистая" функция: получает код ответа, заголовки
-                           и текст и решает, что они значат. Сеть не трогает,
-                           поэтому её легко тестировать на поддельных ответах.
-    2. query_discord()   — ОДИН HTTP-запрос к Discord + parse_response().
-                           Это единственное место, которое знает про эндпоинт.
-                           Если Discord его поменяет — переписываем только
-                           эти две функции.
-    3. Checker           — "менеджер": соблюдает паузу между запросами,
-                           ждёт при 429, повторяет при ошибках и подстраивает
-                           скорость (адаптивная пауза).
-
-Запросы строго последовательные: Checker никогда не шлёт следующий запрос,
-пока не получил ответ на предыдущий.
-"""
+"""Check a single username against Discord, with retries and adaptive delay."""
 
 import json
 import time
@@ -30,40 +12,36 @@ import config
 
 
 class Status(Enum):
-    AVAILABLE = "available"        # ник свободен
-    TAKEN = "taken"                # ник занят
-    INVALID = "invalid"            # Discord не разрешает такой ник
-    RATE_LIMITED = "rate_limited"  # 429 — слишком часто (бывает только у Reply)
-    ERROR = "error"                # не удалось проверить
+    AVAILABLE = "available"
+    TAKEN = "taken"
+    INVALID = "invalid"
+    RATE_LIMITED = "rate_limited"  # only ever seen in Reply, never in CheckResult
+    ERROR = "error"
 
 
 @dataclass
 class Reply:
-    """Что ответил Discord на ОДНУ попытку."""
+    """Discord's answer to a single request."""
     status: Status
-    detail: str = ""          # пояснение: причина недопустимости или текст ошибки
-    retry_after: float = 0.0  # только для 429: сколько секунд ждать
+    detail: str = ""
+    retry_after: float = 0.0
 
 
 @dataclass
 class CheckResult:
-    """Итог проверки ника после всех повторов. Это получает main.py."""
+    """Final result for a username after all retries."""
     username: str
-    status: Status            # AVAILABLE, TAKEN, INVALID или ERROR
+    status: Status
     detail: str = ""
-    attempts: int = 1         # сколько запросов понадобилось (включая 429)
+    attempts: int = 1
 
-
-# --- 1. Разбор ответа ---------------------------------------------------------
 
 def _short(text: str, limit: int = 120) -> str:
-    """Обрезает длинный текст (например, HTML-страницу) для сообщения об ошибке."""
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit] + "…"
 
 
 def _get_header(headers: Mapping[str, str], name: str) -> str | None:
-    """Достаёт заголовок без учёта регистра букв (Retry-After == retry-after)."""
     for key, value in headers.items():
         if key.lower() == name.lower():
             return value
@@ -71,10 +49,6 @@ def _get_header(headers: Mapping[str, str], name: str) -> str | None:
 
 
 def _retry_after(data: object, headers: Mapping[str, str]) -> float:
-    """
-    Сколько ждать после 429. Discord пишет это в JSON (retry_after, точное
-    дробное число) и/или в заголовке Retry-After. Берём что найдём.
-    """
     if isinstance(data, dict):
         value = data.get("retry_after")
         if isinstance(value, (int, float)) and value >= 0:
@@ -89,10 +63,6 @@ def _retry_after(data: object, headers: Mapping[str, str]) -> float:
 
 
 def _invalid_reason(data: dict) -> str:
-    """
-    Достаёт человеческую причину из ответа 400. Реальный пример:
-    {"errors": {"username": {"_errors": [{"message": "Username cannot contain \"discord\""}]}}}
-    """
     try:
         return data["errors"]["username"]["_errors"][0]["message"]
     except (KeyError, IndexError, TypeError):
@@ -100,11 +70,10 @@ def _invalid_reason(data: dict) -> str:
 
 
 def parse_response(status_code: int, headers: Mapping[str, str], text: str) -> Reply:
-    """Переводит "сырой" HTTP-ответ Discord в понятный Reply."""
     try:
         data = json.loads(text)
     except ValueError:
-        data = None  # не JSON — например, HTML-страница ошибки Cloudflare
+        data = None
 
     if status_code == 200:
         if isinstance(data, dict) and isinstance(data.get("taken"), bool):
@@ -116,8 +85,7 @@ def parse_response(status_code: int, headers: Mapping[str, str], text: str) -> R
                      retry_after=_retry_after(data, headers))
 
     if status_code == 400 and isinstance(data, dict):
-        # Капча — это НЕ "ник недопустим", а "Discord нас притормозил".
-        # Если перепутать, хороший ник навсегда попадёт в недопустимые.
+        # A captcha is also a 400; treat it as a retryable error, not an invalid name.
         if "captcha_key" in data:
             return Reply(Status.ERROR, "Discord запросил капчу")
         return Reply(Status.INVALID, _invalid_reason(data))
@@ -125,20 +93,14 @@ def parse_response(status_code: int, headers: Mapping[str, str], text: str) -> R
     return Reply(Status.ERROR, f"HTTP {status_code}: {_short(text)}")
 
 
-# --- 2. Один запрос -----------------------------------------------------------
-
 def make_session() -> requests.Session:
-    """
-    Session переиспользует одно соединение с discord.com между запросами
-    (keep-alive) — так каждый запрос быстрее, чем "открыть-закрыть" заново.
-    """
     session = requests.Session()
     session.headers["User-Agent"] = config.USER_AGENT
     return session
 
 
 def query_discord(session: requests.Session, username: str) -> Reply:
-    """Один запрос к Discord. Сетевые сбои превращаются в Reply(ERROR)."""
+    """The only place that knows about the endpoint. Swap this if Discord changes it."""
     try:
         response = session.post(
             config.CHECK_URL,
@@ -146,25 +108,17 @@ def query_discord(session: requests.Session, username: str) -> Reply:
             timeout=config.REQUEST_TIMEOUT,
         )
     except requests.RequestException as error:
-        # Нет интернета, таймаут, обрыв соединения и т.п.
         return Reply(Status.ERROR, f"сетевая ошибка: {type(error).__name__}")
     return parse_response(response.status_code, response.headers, response.text)
 
 
-# --- 3. Повторы, 429 и адаптивная пауза ---------------------------------------
-
 class Checker:
     """
-    Проверяет ники по одному, соблюдая паузу между запросами.
+    Checks usernames one at a time.
 
-    Адаптивная пауза (self.delay):
-      - старт с config.START_DELAY;
-      - каждые SPEEDUP_EVERY успешных ответов подряд — пауза * 0.9
-        (но не меньше MIN_DELAY);
-      - при 429 — ждём, сколько сказал Discord, и пауза * 1.5.
-
-    sleep, clock и query можно подменить — так тесты проверяют логику
-    мгновенно и без настоящих запросов в Discord.
+    The delay shrinks by SPEEDUP_FACTOR every SPEEDUP_EVERY successful replies
+    and grows by SLOWDOWN_FACTOR on every 429. sleep, clock and query are
+    injectable so tests can run instantly without network access.
     """
 
     def __init__(
@@ -176,24 +130,18 @@ class Checker:
         query: Callable[[requests.Session, str], Reply] = query_discord,
     ):
         self.session = session if session is not None else make_session()
-        # on_retry(ник, сообщение) — вызывается при 429 и ошибках, чтобы
-        # интерфейс мог показать "⚠ 429, жду 3.0 с" в ленте.
         self.on_retry = on_retry
         self.sleep = sleep
         self.clock = clock
         self.query = query
 
         self.delay = config.START_DELAY
-        self.rate_limit_count = 0       # сколько всего было 429 (для статистики)
-        # Если сейчас идёт долгое ожидание (429 или пауза после ошибки) —
-        # когда оно закончится (по self.clock) и почему. Интерфейс по этим
-        # полям показывает обратный отсчёт.
+        self.rate_limit_count = 0
+        # Set during long waits so the UI can show a countdown.
         self.waiting_until: float | None = None
         self.waiting_reason = ""
-        self._success_streak = 0        # успешных ответов подряд
+        self._success_streak = 0
         self._last_request_at: float | None = None
-
-    # -- скорость --
 
     def _speed_up_if_earned(self) -> None:
         self._success_streak += 1
@@ -205,13 +153,9 @@ class Checker:
         self._success_streak = 0
 
     def _wait_turn(self) -> None:
-        """
-        Ждём, пока с прошлого запроса пройдёт self.delay секунд.
-        Считаем от момента прошлого ответа: если программа сама потратила
-        время (например, на запись в файл), лишний раз ждать не будем.
-        """
+        """Wait until `delay` seconds have passed since the previous response."""
         if self._last_request_at is None:
-            return  # самый первый запрос — ждать нечего
+            return
         remaining = self.delay - (self.clock() - self._last_request_at)
         if remaining > 0:
             self.sleep(remaining)
@@ -221,20 +165,15 @@ class Checker:
             self.on_retry(username, message)
 
     def _long_sleep(self, seconds: float, reason: str) -> None:
-        """Ждёт и при этом сообщает интерфейсу, сколько ещё осталось."""
         self.waiting_until = self.clock() + seconds
         self.waiting_reason = reason
         try:
             self.sleep(seconds)
         finally:
-            # finally — чтобы отсчёт исчез, даже если ожидание прервали Ctrl+C
             self.waiting_until = None
             self.waiting_reason = ""
 
-    # -- главное --
-
     def check(self, username: str) -> CheckResult:
-        """Проверяет ник, при необходимости повторяя запрос. Всегда возвращает результат."""
         attempts = 0
         errors = 0
 
@@ -245,8 +184,7 @@ class Checker:
             attempts += 1
 
             if reply.status is Status.RATE_LIMITED:
-                # 429 не считается "ошибкой ника": ждём и повторяем ТОТ ЖЕ ник
-                # столько раз, сколько потребуется.
+                # 429 does not count as an attempt: wait and retry the same name.
                 self.rate_limit_count += 1
                 self._slow_down()
                 wait_text = f"{reply.retry_after:.1f} с"
@@ -259,16 +197,15 @@ class Checker:
 
             if reply.status is Status.ERROR:
                 errors += 1
-                self._success_streak = 0   # нестабильно — не разгоняемся
+                self._success_streak = 0
                 if errors >= config.MAX_ATTEMPTS:
                     return CheckResult(username, Status.ERROR, reply.detail, attempts)
-                backoff = config.ERROR_BACKOFF * errors  # 2, 4, 6, 8 с
+                backoff = config.ERROR_BACKOFF * errors
                 self._notify(username, f"{reply.detail} — попытка {errors}/"
                                        f"{config.MAX_ATTEMPTS}, жду {backoff:.0f} с")
                 self._long_sleep(backoff, f"пауза после ошибки ({errors}/{config.MAX_ATTEMPTS})")
                 continue
 
-            # AVAILABLE, TAKEN или INVALID — Discord дал внятный ответ.
             self._speed_up_if_earned()
             return CheckResult(username, reply.status, reply.detail, attempts)
 

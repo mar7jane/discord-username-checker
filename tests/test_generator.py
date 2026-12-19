@@ -1,23 +1,13 @@
-"""
-Простые тесты для generator.py на обычных assert.
-
-Запуск из корня проекта (с активированным venv):
-    python tests/test_generator.py
-
-Если какой-то assert не выполнится, Python остановится и покажет строку
-с ошибкой. Если всё хорошо — в конце напечатается "Все тесты пройдены".
-"""
+"""Tests for generator.py. Run from the project root: python tests/test_generator.py"""
 
 import sys
 import tempfile
 import types
 from pathlib import Path
 
-# Тесты лежат в папке tests/, а generator.py — на уровень выше.
-# Добавляем корень проекта в путь поиска модулей, чтобы сработал import.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from generator import (  # noqa: E402  (импорт после правки sys.path — так задумано)
+from generator import (  # noqa: E402
     NamesFileError,
     PatternError,
     count_candidates,
@@ -32,7 +22,6 @@ from generator import (  # noqa: E402  (импорт после правки sys
 
 
 def expect_error(error_class, func, *args):
-    """Проверяет, что func(*args) выбрасывает ошибку error_class."""
     try:
         func(*args)
     except error_class:
@@ -45,8 +34,8 @@ def test_cv():
     assert count_candidates(sets) == 21 * 5 == 105
     names = list(generate(sets))
     assert len(names) == 105
-    assert len(set(names)) == 105          # нет повторов
-    assert names[0] == "ba"                # алфавитный порядок
+    assert len(set(names)) == 105
+    assert names[0] == "ba"
     assert names[-1] == "zu"
     assert "mo" in names and "ab" not in names
 
@@ -61,7 +50,7 @@ def test_star_star_id():
 
 
 def test_star_id_with_exclusions():
-    excluded = parse_excluded("q, X w")    # разные форматы ввода
+    excluded = parse_excluded("q, X w")
     assert excluded == {"q", "x", "w"}
     sets = parse_pattern("*id", excluded)
     assert count_candidates(sets) == 23
@@ -72,37 +61,35 @@ def test_star_id_with_exclusions():
 
 
 def test_fixed_letter_not_excluded():
-    # Фиксированная 'q' остаётся, исключение действует только на '*'
     sets = parse_pattern("q*", {"q"})
     assert sets[0] == "q"
     assert count_candidates(sets) == 25
 
 
 def test_invalid_patterns():
-    expect_error(PatternError, parse_pattern, "")           # пусто
-    expect_error(PatternError, parse_pattern, "a")          # короче 2
-    expect_error(PatternError, parse_pattern, "*" * 33)     # длиннее 32
-    expect_error(PatternError, parse_pattern, "ab1")        # цифра
-    expect_error(PatternError, parse_pattern, "A*")         # заглавная не C/V
-    expect_error(PatternError, parse_pattern, "аб")         # кириллица
-    expect_error(PatternError, parse_pattern, "Vb", set("aeiou"))  # V пуст
+    expect_error(PatternError, parse_pattern, "")
+    expect_error(PatternError, parse_pattern, "a")
+    expect_error(PatternError, parse_pattern, "*" * 33)
+    expect_error(PatternError, parse_pattern, "ab1")
+    expect_error(PatternError, parse_pattern, "A*")
+    expect_error(PatternError, parse_pattern, "аб")         # Cyrillic
+    expect_error(PatternError, parse_pattern, "Vb", set("aeiou"))
     expect_error(PatternError, parse_excluded, "q1")
-    # Строчные c и v — это обычные фиксированные буквы, а не джокеры
+    # Lowercase c and v are plain letters, not wildcards.
     assert parse_pattern("cv") == ["c", "v"]
 
 
 def test_lazy_generation():
-    sets = parse_pattern("******")         # 26^6 ≈ 309 млн вариантов
+    sets = parse_pattern("******")         # ~309 million candidates
     assert count_candidates(sets) == 26 ** 6
     gen = generate(sets)
     assert isinstance(gen, types.GeneratorType)
-    # Берём первые 3 мгновенно — остальные 309 млн не создаются
     assert [next(gen), next(gen), next(gen)] == ["aaaaaa", "aaaaab", "aaaaac"]
 
 
 def test_skip_checked():
     sets = parse_pattern("*id")
-    checked = {"aid", "bid", "zzzz"}       # "zzzz" к шаблону не относится
+    checked = {"aid", "bid", "zzzz"}
     assert count_remaining(sets, checked) == 24
     names = list(generate(sets, skip=checked))
     assert len(names) == 24 and "aid" not in names and names[0] == "cid"
@@ -112,19 +99,19 @@ def test_shuffle_and_examples():
     sets = parse_pattern("*id")
     a = shuffled(generate(sets), seed=42)
     b = shuffled(generate(sets), seed=42)
-    assert a == b                           # тот же seed — тот же порядок
+    assert a == b
     assert sorted(a) == list(generate(sets))
 
     ex = examples(parse_pattern("**id"), n=10, seed=1)
     assert len(ex) == 10 and len(set(ex)) == 10
     assert all(n.endswith("id") for n in ex)
-    assert len(examples(parse_pattern("Vd"))) == 5   # всего 5 вариантов — вернёт все
+    assert len(examples(parse_pattern("Vd"))) == 5
 
 
 def test_load_names():
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "names.txt"
-        # BOM в начале, комментарий, пустая строка, повтор, заглавные, ошибки
+        # BOM, comment, blank line, duplicate, uppercase, invalid names
         path.write_text(
             "﻿Abc\n# комментарий\n\nabc\nxyz\na\nab_c\n  qq  \n",
             encoding="utf-8",
@@ -132,23 +119,21 @@ def test_load_names():
         valid, rejected = load_names(path)
         assert valid == ["abc", "xyz", "qq"]
         assert [r[1] for r in rejected] == ["a", "ab_c"]
-        assert rejected[0][0] == 6          # номер строки для сообщения
+        assert rejected[0][0] == 6
 
         path.write_text("\n  \n# только комментарий\n", encoding="utf-8")
-        expect_error(NamesFileError, load_names, path)       # пустой
+        expect_error(NamesFileError, load_names, path)
 
         path.write_text("a\n1234\n", encoding="utf-8")
-        expect_error(NamesFileError, load_names, path)       # нет валидных
+        expect_error(NamesFileError, load_names, path)
 
     expect_error(NamesFileError, load_names, "no_such_file.txt")
 
 
 if __name__ == "__main__":
-    # Находим все функции test_* в этом файле и запускаем по очереди.
     tests = [f for name, f in sorted(globals().items()) if name.startswith("test_")]
     for test in tests:
         test()
-        # Обычный "OK", а не галочка: консоль Windows в кодировке cp1251
-        # не умеет печатать символ ✓ и программа упала бы с UnicodeEncodeError.
+        # Plain "OK": a redirected Windows console (cp1251) can't print ✓.
         print(f"  OK  {test.__name__}")
     print(f"Все тесты пройдены ({len(tests)}).")

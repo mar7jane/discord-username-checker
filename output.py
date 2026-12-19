@@ -1,13 +1,4 @@
-"""
-output.py — куда сохраняются результаты.
-
-    ResultFiles      — available.txt, errors.txt, checked.txt
-    load_checked()   — читает checked.txt, чтобы не проверять ники повторно
-    WebhookNotifier  — отправка найденных ников и итога в Discord-канал
-
-Проверка тут нигде не происходит — этот модуль только получает готовые
-CheckResult от checker.py и записывает/отправляет их.
-"""
+"""Result files (available/errors/checked) and the Discord webhook."""
 
 import re
 import time
@@ -21,25 +12,8 @@ import config
 from checker import CheckResult, Status
 
 
-# =============================================================================
-# Файлы результатов
-# =============================================================================
-
 class ResultFiles:
-    """
-    Держит три файла открытыми в режиме дописывания ("a" — append) и пишет
-    в них по строке на каждый результат.
-
-    После каждой строки вызываем flush(): Python копит запись в памяти
-    (буфер) и сбрасывает на диск "когда-нибудь потом". Если программа
-    упадёт до этого — найденный ник пропадёт. flush() отдаёт строку
-    операционной системе сразу, и даже аварийное завершение программы
-    её уже не потеряет.
-
-    Используется через with — тогда файлы закроются сами, даже при ошибке:
-        with ResultFiles() as files:
-            files.record(result)
-    """
+    """Append-only result files, flushed after every line so nothing is lost on a crash."""
 
     def __init__(
         self,
@@ -57,17 +31,12 @@ class ResultFiles:
         file.flush()
 
     def record(self, result: CheckResult) -> None:
-        """Записывает результат проверки одного ника в нужные файлы."""
         if result.status is Status.ERROR:
-            # Ошибку НЕ пишем в checked.txt: в следующий раз ник надо
-            # попробовать снова, а не пропускать навсегда.
+            # Not added to checked.txt, so it is retried next time.
             self._write_line(self._errors, f"{result.username}\t{result.detail}")
             return
 
-        # Порядок важен: сначала available.txt, потом checked.txt.
-        # Если программа упадёт ровно между двумя записями, худшее, что
-        # случится, — ник проверится ещё раз. При обратном порядке ник
-        # считался бы проверенным, но в available.txt его бы не было.
+        # available.txt first: a crash in between means a re-check, not a lost name.
         if result.status is Status.AVAILABLE:
             self._write_line(self._available, result.username)
         self._write_line(self._checked, f"{result.username}\t{result.status.value}")
@@ -76,7 +45,6 @@ class ResultFiles:
         for file in (self._available, self._errors, self._checked):
             file.close()
 
-    # Эти два метода позволяют писать "with ResultFiles() as files:"
     def __enter__(self):
         return self
 
@@ -85,10 +53,6 @@ class ResultFiles:
 
 
 def load_checked(path: Path = config.CHECKED_FILE) -> dict[str, str]:
-    """
-    Читает checked.txt -> {ник: результат}. Нет файла — пустой словарь.
-    Битые строки (например, оборванные при сбое) пропускаются.
-    """
     path = Path(path)
     if not path.is_file():
         return {}
@@ -102,19 +66,11 @@ def load_checked(path: Path = config.CHECKED_FILE) -> dict[str, str]:
     return checked
 
 
-# =============================================================================
-# Webhook
-# =============================================================================
-
-# Как выглядит правильный URL вебхука Discord:
-#   https://discord.com/api/webhooks/123456789/abcDEF-token_123
 WEBHOOK_URL_RE = re.compile(
     r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/[\w-]+/?$"
 )
 
-# Лимит Discord на текст (description) одного embed — 4096 символов.
-# Берём с запасом.
-EMBED_DESCRIPTION_LIMIT = 4000
+EMBED_DESCRIPTION_LIMIT = 4000  # Discord's limit is 4096
 
 
 def is_valid_webhook_url(url: str) -> bool:
@@ -122,7 +78,6 @@ def is_valid_webhook_url(url: str) -> bool:
 
 
 def format_duration(seconds: float) -> str:
-    """125 -> '2 мин 05 с', 3725 -> '1 ч 02 мин', 7 -> '7 с'."""
     seconds = int(round(seconds))
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
@@ -134,15 +89,12 @@ def format_duration(seconds: float) -> str:
 
 
 def chunk_names(names: list[str], limit: int = EMBED_DESCRIPTION_LIMIT) -> list[list[str]]:
-    """
-    Делит список ников на части так, чтобы каждая часть, записанная
-    в столбик как `ник`, влезла в описание одного embed.
-    """
+    """Split names so each chunk fits into one embed description."""
     chunks: list[list[str]] = []
     current: list[str] = []
     length = 0
     for name in names:
-        line_length = len(name) + 3   # две обратные кавычки + перевод строки
+        line_length = len(name) + 3   # two backticks + newline
         if current and length + line_length > limit:
             chunks.append(current)
             current, length = [], 0
@@ -154,22 +106,15 @@ def chunk_names(names: list[str], limit: int = EMBED_DESCRIPTION_LIMIT) -> list[
 
 
 def _now_iso() -> str:
-    """Текущее время в формате, который Discord понимает в поле timestamp."""
     return datetime.now(timezone.utc).isoformat()
 
 
 class WebhookNotifier:
     """
-    Копит найденные ники и раз в WEBHOOK_BATCH_INTERVAL секунд отправляет их
-    одним сообщением (embed). Так в канале не будет спама "по нику на сообщение",
-    и мы не упрёмся в лимит вебхука (около 5 сообщений за 2 секунды).
+    Batches found names and posts them every WEBHOOK_BATCH_INTERVAL seconds.
 
-    Если URL не задан — все методы просто ничего не делают, поэтому main.py
-    может вызывать их, не проверяя, включён ли вебхук.
-
-    Ошибки вебхука никогда не останавливают проверку: ники всё равно уже
-    сохранены в available.txt. Неотправленные ники остаются в очереди
-    и уйдут со следующей пачкой.
+    Does nothing when no URL is set. Failures never stop the check: unsent
+    names stay in the queue for the next batch.
     """
 
     def __init__(
@@ -182,12 +127,12 @@ class WebhookNotifier:
     ):
         self.url = url
         self.session = session if session is not None else requests.Session()
-        self.on_error = on_error  # куда сообщать о проблемах (интерфейс покажет)
+        self.on_error = on_error
         self.sleep = sleep
         self.clock = clock
 
-        self.pending: list[str] = []   # найдено, но ещё не отправлено
-        self.sent_count = 0            # сколько ников уже ушло в канал
+        self.pending: list[str] = []
+        self.sent_count = 0
         self._last_flush = clock()
 
     @property
@@ -198,13 +143,9 @@ class WebhookNotifier:
         if self.on_error is not None:
             self.on_error(message)
 
-    # -- отправка одного сообщения --
-
     def _post(self, payload: dict) -> bool:
-        """Отправляет сообщение с учётом 429. True — получилось."""
         payload = {
             "username": config.WEBHOOK_USERNAME,
-            # Запрещаем любые упоминания (@everyone и т.п.) — на всякий случай.
             "allowed_mentions": {"parse": []},
             **payload,
         }
@@ -233,7 +174,7 @@ class WebhookNotifier:
                 continue
 
             if response.status_code in (401, 403, 404):
-                # Вебхук удалён или URL неверный — повторять бесполезно.
+                # Deleted webhook or wrong URL: retrying is pointless.
                 self._report(f"webhook: HTTP {response.status_code} — вебхук удалён "
                              f"или URL неверный. Отправка отключена.")
                 self.url = None
@@ -257,21 +198,16 @@ class WebhookNotifier:
         except ValueError:
             return 1.0
 
-    # -- найденные ники --
-
     def add(self, name: str) -> None:
-        """Ставит найденный ник в очередь на отправку."""
         if self.enabled:
             self.pending.append(name)
 
     def maybe_flush(self) -> None:
-        """Отправляет очередь, если с прошлой отправки прошло 5 секунд.
-        main.py вызывает это после каждой проверки."""
         if self.clock() - self._last_flush >= config.WEBHOOK_BATCH_INTERVAL:
             self.flush()
 
     def flush(self) -> bool:
-        """Отправляет всё из очереди прямо сейчас. True — очередь пуста."""
+        """Send everything queued now. Returns True if the queue is empty afterwards."""
         self._last_flush = self.clock()
         if not self.enabled or not self.pending:
             return not self.pending
@@ -290,14 +226,12 @@ class WebhookNotifier:
                 "timestamp": _now_iso(),
             }
             if not self._post({"embeds": [embed]}):
-                break  # остальное попробуем со следующей пачкой
+                break
             sent += len(names)
 
         self.sent_count += sent
         self.pending = self.pending[sent:]
         return not self.pending
-
-    # -- итог --
 
     def send_summary(
         self,
@@ -308,7 +242,6 @@ class WebhookNotifier:
         source: str = "",
         interrupted: bool = False,
     ) -> bool:
-        """Сначала досылает очередь, затем отправляет итоговый embed."""
         if not self.enabled:
             return False
         self.flush()
@@ -329,8 +262,7 @@ class WebhookNotifier:
         return self._post({"embeds": [embed]})
 
 
-# Ручная проверка вебхука: python output.py
-# Отправит тестовую пачку и итог в канал из .env.
+# Manual webhook test: python output.py
 if __name__ == "__main__":
     if not config.WEBHOOK_URL:
         print("DISCORD_WEBHOOK_URL в .env не задан.")

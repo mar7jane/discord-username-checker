@@ -1,15 +1,9 @@
 """
-progress.py — сохранение и загрузка прогресса (progress.json).
+Save and load progress.json.
 
-Главная идея — "позиция" (position). Кандидаты всегда идут в одном и том
-же порядке: алфавитном, либо перемешанном с одним и тем же seed. Значит,
-чтобы продолжить, достаточно запомнить, СКОЛЬКО кандидатов из этой
-последовательности уже пройдено, и при следующем запуске пропустить их.
-
-Важно: позиция считается по ПОЛНОЙ последовательности, включая ники,
-которые пропущены как уже проверенные (checked.txt). Иначе позиция
-"поехала" бы: checked.txt растёт, и одна и та же позиция указывала бы
-на разные ники.
+`position` counts items of the FULL candidate sequence, including names skipped
+because they are already in checked.txt. Otherwise the same position would
+point at different names as checked.txt grows.
 """
 
 import hashlib
@@ -22,32 +16,27 @@ from pathlib import Path
 import config
 from checker import CheckResult, Status
 
-# Если когда-нибудь поменяется формат файла, старый файл не будет
-# прочитан неправильно — он просто будет проигнорирован.
 PROGRESS_VERSION = 1
 
 
 @dataclass
 class Progress:
-    """Всё, что нужно, чтобы продолжить проверку, плюс накопленная статистика."""
-
-    task_key: str           # "отпечаток" задачи: по нему понимаем, тот же ли шаблон
-    source: str             # что показать человеку: "**id" или "names.txt"
-    excluded: str = ""      # исключённые буквы, например "qwx"
-    seed: int | None = None # seed перемешивания; None — без перемешивания
-    position: int = 0       # сколько кандидатов последовательности уже пройдено
-    total: int = 0          # длина всей последовательности
-    checked: int = 0        # проверено запросами (в этой задаче)
+    task_key: str
+    source: str
+    excluded: str = ""
+    seed: int | None = None
+    position: int = 0
+    total: int = 0
+    checked: int = 0
     available: int = 0
     taken: int = 0
     invalid: int = 0
     errors: int = 0
-    elapsed: float = 0.0    # секунд работы (суммарно за все запуски)
-    found: list[str] = field(default_factory=list)  # найденные свободные ники
+    elapsed: float = 0.0
+    found: list[str] = field(default_factory=list)
     updated_at: str = ""
 
     def add_result(self, result: CheckResult) -> None:
-        """Учитывает результат проверки одного ника в счётчиках."""
         self.checked += 1
         if result.status is Status.AVAILABLE:
             self.available += 1
@@ -60,10 +49,7 @@ class Progress:
             self.errors += 1
 
 
-# --- "Отпечатки" задач --------------------------------------------------------
-# Две задачи одинаковые, только если у них одна и та же последовательность
-# кандидатов. Для шаблона это шаблон + исключённые буквы. Для файла —
-# его содержимое (если файл изменили, старая позиция уже не годится).
+# Two tasks match only if they produce the same candidate sequence.
 
 def pattern_task_key(pattern: str, excluded: set[str]) -> str:
     return f"pattern:{pattern}|exclude:{''.join(sorted(excluded))}"
@@ -74,14 +60,8 @@ def names_task_key(names: list[str]) -> str:
     return f"file:{digest}"
 
 
-# --- Чтение и запись ----------------------------------------------------------
-
 def save_progress(progress: Progress, path: Path = config.PROGRESS_FILE) -> None:
-    """
-    Атомарная запись: сначала пишем во временный файл, потом одним действием
-    подменяем им старый (os.replace). Если программа упадёт посреди записи,
-    испортится только временный файл, а progress.json останется целым.
-    """
+    """Atomic write: a crash mid-write never corrupts progress.json."""
     path = Path(path)
     progress.updated_at = datetime.now().isoformat(timespec="seconds")
     data = {"version": PROGRESS_VERSION, **asdict(progress)}
@@ -92,7 +72,7 @@ def save_progress(progress: Progress, path: Path = config.PROGRESS_FILE) -> None
 
 
 def load_progress(path: Path = config.PROGRESS_FILE) -> Progress | None:
-    """Читает progress.json. Нет файла, он битый или старого формата — None."""
+    """Return None if the file is missing, corrupt or from another version."""
     path = Path(path)
     if not path.is_file():
         return None
@@ -110,5 +90,4 @@ def load_progress(path: Path = config.PROGRESS_FILE) -> Progress | None:
 
 
 def clear_progress(path: Path = config.PROGRESS_FILE) -> None:
-    """Удаляет progress.json (задача полностью завершена)."""
     Path(path).unlink(missing_ok=True)
